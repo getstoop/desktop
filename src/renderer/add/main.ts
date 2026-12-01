@@ -82,13 +82,14 @@ form.addEventListener("submit", async (event) => {
   submit.textContent = "Checking…";
   const probe = await window.shell.probe(address);
   submit.disabled = false;
-  if (!probe.ok) {
-    fail(probe.kind, probe.detail);
-    return;
-  }
-  // The address moved while the answer was on its way: it is not this one's.
+  // The address moved while the answer was on its way: it is not this
+  // one's, whether it found a server or failed.
   if (input.value !== address) {
     forget();
+    return;
+  }
+  if (!probe.ok) {
+    fail(probe.kind, probe.detail);
     return;
   }
   paintTile(foundTile, probe.name, probe.icon);
