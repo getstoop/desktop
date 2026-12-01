@@ -23,10 +23,18 @@ import { BRIDGE, IPC } from "../shared/bridge";
 import { type ThemeId, themePreference } from "../shared/themes";
 import { Calls } from "./calls";
 import { type DeepLink, targetUrl } from "./deeplink";
+import { iconFor, loadIcon } from "./icons";
 import { askKeyAccess, keyAccess } from "./keys";
 import { appMenu, serverMenuItems } from "./menu";
 import { meetsMinimum, probeServer } from "./probe";
-import { loadServers, newServer, type Server, saveServers } from "./servers";
+import {
+  type Identity,
+  loadServers,
+  newServer,
+  refreshIdentity,
+  type Server,
+  saveServers,
+} from "./servers";
 import type { Settings } from "./settings";
 import { serverHint } from "./shortcuts";
 import { makeSlot, type Slot } from "./slot";
@@ -309,10 +317,16 @@ export class MainWindow {
       this.gate(server, "too-old", probe.version);
       return;
     }
-    if (probe.name !== server.name) {
-      server.name = probe.name;
+    // Every answer is a chance to learn what the server calls itself now:
+    // at start, when a gated server comes back, and when the window
+    // returns to the front after a while (recheck).
+    if (refreshIdentity(server, probe)) {
       saveServers(this.servers);
+      // The menu and the tray list servers by name.
+      this.rebuildAppMenu();
+      this.tray.refresh();
     }
+    void this.fetchIcon(server);
     slot.newer = probe.bridge > BRIDGE;
     slot.version = probe.version;
     const wasGated = slot.gated;
@@ -331,6 +345,15 @@ export class MainWindow {
     if (wasGated && this.front === server.id && !this.onOwnPage())
       this.show(server.id);
     this.pushChrome();
+  }
+
+  // Has the server's icon ready for the pages that draw it, then has them
+  // drawn again. Only ever asked of a server that has just answered.
+  private async fetchIcon(server: Server) {
+    const { url, iconFileId } = server;
+    if (!iconFileId || iconFor(url, iconFileId)) return;
+    const icon = await loadIcon(url, iconFileId);
+    if (icon && !this.win.isDestroyed()) this.pushChrome();
   }
 
   // Marks the server as one that cannot be shown. Its gate page goes up
@@ -581,10 +604,12 @@ export class MainWindow {
     const palette = this.palette();
     const state: ChromeState = {
       name: slot?.server.name ?? (this.servers.length ? "Stoop" : ""),
+      icon: slot ? iconFor(slot.server.url, slot.server.iconFileId) : null,
       dot: [...this.slots.values()].some((s) => s !== slot && s.badge > 0),
       color: palette.canvas,
       symbol: palette.text,
       accent: palette.accent,
+      onAccent: palette.onAccent,
       platform: process.platform,
       newer: slot?.newer ?? false,
       update:
@@ -608,13 +633,14 @@ export class MainWindow {
 
   // ---- servers ----
 
-  async addServer(url: string, name: string): Promise<Server> {
+  async addServer(url: string, found: Identity): Promise<Server> {
     const existing = this.servers.find((s) => s.url === url);
     if (existing) {
       this.show(existing.id);
       return existing;
     }
-    const server = newServer(url, name);
+    const server = newServer(url, found.name);
+    refreshIdentity(server, found);
     this.servers.push(server);
     saveServers(this.servers);
     const slot = this.openSlot(server);
@@ -726,6 +752,7 @@ export class MainWindow {
       return {
         id: server.id,
         name: server.name,
+        icon: iconFor(server.url, server.iconFileId),
         host: hostOf(server.url),
         badge: slot?.badge ?? 0,
         state,
@@ -788,6 +815,7 @@ export class MainWindow {
       servers: this.servers.map((s) => ({
         id: s.id,
         name: s.name,
+        icon: iconFor(s.url, s.iconFileId),
         url: s.url,
         version: this.slots.get(s.id)?.version ?? "",
       })),

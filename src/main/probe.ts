@@ -20,7 +20,8 @@ export function normalizeServerUrl(input: string): string | null {
 }
 
 // Asks a server what it is. GET /version says whether it is Stoop and
-// which version; the instance status gives its name for the menu.
+// which version; the instance status gives what it calls itself: its
+// name, its description and its icon.
 export async function probeServer(origin: string): Promise<Probe> {
   let res: Response;
   try {
@@ -56,17 +57,35 @@ export async function probeServer(origin: string): Promise<Probe> {
       detail: `${origin}/version answered, but not as Stoop`,
     };
   }
+  const status = await instanceStatus(origin);
   return {
     ok: true,
     version: body.version,
     bridge: typeof body.bridge === "number" ? body.bridge : 0,
-    name: await instanceName(origin),
+    named: status !== null,
+    name: status?.name || new URL(origin).host,
+    description: status?.description ?? "",
+    iconFileId: status?.iconFileId ?? "",
   };
 }
 
-// The instance's name, from the same RPC the login page uses, as JSON.
-// Falls back to the host when anything goes wrong; the name is cosmetic.
-async function instanceName(origin: string): Promise<string> {
+// The longest description a server publishes.
+const DESCRIPTION_MAX = 160;
+
+// A file id is a UUID. Anything else a server sends is no icon.
+const FILE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isFileId = (id: unknown): id is string =>
+  typeof id === "string" && FILE_ID.test(id);
+
+// What the instance calls itself, from the same RPC the login page uses,
+// as JSON. Null when it does not answer: all of this is cosmetic, and a
+// status that failed says nothing about what the name or the icon is.
+// A server from before descriptions and icons sends neither field, and
+// JSON leaves an empty one out, so absent reads as none.
+async function instanceStatus(
+  origin: string,
+): Promise<{ name: string; description: string; iconFileId: string } | null> {
   try {
     const res = await fetch(
       `${origin}/stoop.instance.v1.InstanceService/GetInstanceStatus`,
@@ -77,13 +96,32 @@ async function instanceName(origin: string): Promise<string> {
         signal: AbortSignal.timeout(6000),
       },
     );
-    const body = (await res.json()) as { instanceName?: unknown };
-    if (typeof body.instanceName === "string" && body.instanceName)
-      return body.instanceName;
+    if (!res.ok) return null;
+    const body = (await res.json()) as {
+      instanceName?: unknown;
+      instanceDescription?: unknown;
+      instanceIconFileId?: unknown;
+    } | null;
+    if (!body || typeof body !== "object") return null;
+    return {
+      name: typeof body.instanceName === "string" ? body.instanceName : "",
+      description: oneLine(body.instanceDescription),
+      iconFileId: isFileId(body.instanceIconFileId)
+        ? body.instanceIconFileId
+        : "",
+    };
   } catch {
-    // fall through
+    return null;
   }
-  return new URL(origin).host;
+}
+
+// The server already sends one trimmed line; a page that draws it should
+// not have to trust that.
+function oneLine(text: unknown): string {
+  if (typeof text !== "string") return "";
+  return [...text.replace(/\s+/g, " ").trim()]
+    .slice(0, DESCRIPTION_MAX)
+    .join("");
 }
 
 // True when the server is at least the minimum. "dev" and anything

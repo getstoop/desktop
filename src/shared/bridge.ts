@@ -205,6 +205,8 @@ export interface Palette {
 export interface ServerRow {
   id: string;
   name: string;
+  // The server's icon as a data URL, or empty for its initial.
+  icon: string;
   host: string;
   badge: number;
   state: "ok" | "unreachable" | "too-old" | "not-stoop";
@@ -258,12 +260,22 @@ export interface SettingsView {
   deb: boolean;
   // The server to go back to, by name, when there is one.
   front: string | null;
-  servers: { id: string; name: string; url: string; version: string }[];
+  servers: {
+    id: string;
+    name: string;
+    // A data URL, or empty for the server's initial.
+    icon: string;
+    url: string;
+    version: string;
+  }[];
 }
 
 // What the title strip shows: pushed from main whenever it changes.
 export interface ChromeState {
   name: string;
+  // The front server's icon as a data URL, empty for its initial, or
+  // null when no server is in front and the button has no tile.
+  icon: string | null;
   // Another server has unread activity.
   dot: boolean;
   // The theme's canvas, text that reads on it, and the accent a state is
@@ -272,6 +284,8 @@ export interface ChromeState {
   color: string;
   symbol: string;
   accent: string;
+  // What reads on the accent: the letter on a server's tile.
+  onAccent: string;
   platform: "darwin" | "win32" | "linux" | string;
   // The front server speaks a newer bridge than this app: offer an update.
   newer: boolean;
@@ -292,5 +306,25 @@ export interface ChromeState {
 
 // The answer to "is this a Stoop server I can open?".
 export type Probe =
-  | { ok: true; version: string; bridge: number; name: string }
+  | {
+      ok: true;
+      version: string;
+      bridge: number;
+      // Whether the instance said what it calls itself. False when only
+      // GET /version answered: the name is then the host standing in and
+      // the two below are empty, none of which is news about the server.
+      named: boolean;
+      name: string;
+      // One line of plain text, or empty.
+      description: string;
+      // The icon is GET /files/<id> on the server; empty when it has none.
+      iconFileId: string;
+    }
   | { ok: false; kind: "unreachable" | "not-stoop"; detail: string };
+
+// What the add page is told about an address: the probe and, for a server
+// that was found, what its card draws. The icon is a data URL made by
+// main, or empty for the server's initial.
+export type AddProbe =
+  | (Extract<Probe, { ok: true }> & { host: string; icon: string })
+  | Extract<Probe, { ok: false }>;

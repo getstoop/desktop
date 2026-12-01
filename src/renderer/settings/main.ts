@@ -16,6 +16,7 @@ import {
   type ThemePreference,
 } from "../../shared/themes";
 import { followTheme } from "../theme";
+import { paintTile } from "../tile";
 import { updateLine } from "./update";
 
 followTheme();
@@ -109,7 +110,7 @@ function render(view: SettingsView) {
     row.className = "server-row";
     const tile = document.createElement("span");
     tile.className = "server-tile";
-    tile.textContent = (server.name || "?").slice(0, 1).toUpperCase();
+    paintTile(tile, server.name, server.icon);
     const text = document.createElement("div");
     text.className = "server-text";
     const name = document.createElement("span");

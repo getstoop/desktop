@@ -1,7 +1,13 @@
 import { resolve } from "node:path";
 import { app, autoUpdater, BrowserWindow, ipcMain, shell } from "electron";
-import { IPC, type Probe, VOICE_ACTIONS } from "../shared/bridge";
+import {
+  type AddProbe,
+  IPC,
+  type Probe,
+  VOICE_ACTIONS,
+} from "../shared/bridge";
 import { type DeepLink, linkFromArgv, parseDeepLink, SCHEME } from "./deeplink";
+import { loadIcon } from "./icons";
 import { KEY_ACCESS_SETTINGS } from "./keys";
 import { meetsMinimum, normalizeServerUrl, probeServer } from "./probe";
 import type { Settings } from "./settings";
@@ -77,18 +83,27 @@ function start() {
   });
   ipcMain.on(IPC.closeVoicePanel, () => main?.closeVoicePanel());
 
-  // The add-server page: check first, add only when the person confirms
-  // by pressing Open on a good answer.
-  ipcMain.handle(IPC.probe, async (_event, input: string): Promise<Probe> => {
-    const origin = normalizeServerUrl(input);
-    if (!origin)
+  // The add-server page: check first, and show what answered; add only
+  // when the person confirms.
+  ipcMain.handle(
+    IPC.probe,
+    async (_event, input: string): Promise<AddProbe> => {
+      const origin = normalizeServerUrl(input);
+      if (!origin)
+        return {
+          ok: false,
+          kind: "not-stoop",
+          detail: "That is not an address.",
+        };
+      const probe = await probeServer(origin);
+      if (!probe.ok) return probe;
       return {
-        ok: false,
-        kind: "not-stoop",
-        detail: "That is not an address.",
+        ...probe,
+        host: new URL(origin).host,
+        icon: await loadIcon(origin, probe.iconFileId),
       };
-    return probeServer(origin);
-  });
+    },
+  );
   ipcMain.handle(
     IPC.addServer,
     async (_event, input: string): Promise<Probe> => {
@@ -101,7 +116,7 @@ function start() {
         };
       const probe = await probeServer(origin);
       if (probe.ok) {
-        const server = await main?.addServer(origin, probe.name);
+        const server = await main?.addServer(origin, probe);
         if (server && !meetsMinimum(probe.version))
           main?.retryServer(server.id);
       }
