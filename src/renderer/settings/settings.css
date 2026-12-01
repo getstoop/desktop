@@ -141,15 +141,27 @@
   border: 1px solid var(--border);
 }
 .server-tile {
+  flex: none;
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: var(--raised);
+  overflow: hidden;
+  background: var(--accent);
+  color: var(--on-accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
+}
+.server-tile.has-icon {
+  background: none;
+}
+.server-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .server-text {
   flex: 1;

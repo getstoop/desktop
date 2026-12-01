@@ -1,5 +1,6 @@
 // window.shell, as preload/shell.ts exposes it to the app's own pages.
 import type {
+  AddProbe,
   ChromeState,
   ChromeVoice,
   Palette,
@@ -15,7 +16,7 @@ import type { ThemePreference } from "../shared/themes";
 declare global {
   interface Window {
     shell: {
-      probe(url: string): Promise<Probe>;
+      probe(url: string): Promise<AddProbe>;
       addServer(url: string): Promise<Probe>;
       removeServer(id: string): void;
       retryServer(id: string): void;

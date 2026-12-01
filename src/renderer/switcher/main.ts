@@ -1,5 +1,6 @@
 import type { ServerRow, SwitcherView } from "../../shared/bridge";
 import { followTheme } from "../theme";
+import { paintTile } from "../tile";
 
 followTheme();
 
@@ -10,14 +11,6 @@ const add = document.getElementById("add") as HTMLButtonElement;
 
 const WARN =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>';
-
-const monogram = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("") || "?";
 
 // A repaint keeps the keyboard where it was: on the same server if it is
 // still listed, or on the action button it was on. Opening, or a server
@@ -58,7 +51,9 @@ function row(server: ServerRow): HTMLButtonElement {
 
   const tile = document.createElement("span");
   tile.className = "switcher-tile";
-  tile.textContent = monogram(server.name);
+  // A server that cannot be shown keeps its dashed initial: the tile is
+  // what says so at a glance.
+  paintTile(tile, server.name, server.state === "ok" ? server.icon : "");
 
   const text = document.createElement("span");
   text.className = "switcher-text";

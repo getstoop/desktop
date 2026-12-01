@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { meetsMinimum, normalizeServerUrl, probeServer } from "./probe";
+import {
+  isFileId,
+  meetsMinimum,
+  normalizeServerUrl,
+  probeServer,
+} from "./probe";
 
 describe("normalizeServerUrl", () => {
   it("adds https:// when no scheme was typed", () => {
@@ -99,7 +104,10 @@ describe("probeServer", () => {
       ok: true,
       version: "0.3.0",
       bridge: 5,
+      named: true,
       name: "The Stoop",
+      description: "",
+      iconFileId: "",
     });
     expect(fetch.mock.calls[0][0]).toBe(`${origin}/version`);
     expect(fetch.mock.calls[1][0]).toBe(
@@ -116,6 +124,65 @@ describe("probeServer", () => {
     });
   });
 
+  const status = (body: unknown, code = 200) =>
+    vi
+      .fn()
+      .mockResolvedValueOnce(json({ name: "stoop", version: "0.25.0" }))
+      .mockResolvedValueOnce(json(body, code));
+
+  const icon = "0b9f6c7e-2a41-4a51-9d0e-6f1c2b3a4d5e";
+
+  it("reads the description and the icon beside the name", async () => {
+    vi.stubGlobal(
+      "fetch",
+      status({
+        instanceName: "Maple Street",
+        instanceDescription: "Chat for the block.",
+        instanceIconFileId: icon,
+      }),
+    );
+    await expect(probeServer(origin)).resolves.toMatchObject({
+      named: true,
+      name: "Maple Street",
+      description: "Chat for the block.",
+      iconFileId: icon,
+    });
+  });
+
+  it("reads neither from a server older than both", async () => {
+    vi.stubGlobal(
+      "fetch",
+      status({ instanceName: "The Stoop", setupRequired: false }),
+    );
+    await expect(probeServer(origin)).resolves.toMatchObject({
+      named: true,
+      name: "The Stoop",
+      description: "",
+      iconFileId: "",
+    });
+  });
+
+  it("keeps a description to one line of 160 characters", async () => {
+    vi.stubGlobal(
+      "fetch",
+      status({ instanceDescription: `  one\n\ttwo  ${"x".repeat(200)}` }),
+    );
+    const probe = await probeServer(origin);
+    expect(probe).toMatchObject({ ok: true });
+    if (!probe.ok) return;
+    expect(probe.description.startsWith("one two x")).toBe(true);
+    expect(probe.description).toHaveLength(160);
+  });
+
+  it("takes nothing but a file id for the icon", async () => {
+    for (const id of ["../../version", "https://elsewhere.example/a.png", 7]) {
+      vi.stubGlobal("fetch", status({ instanceIconFileId: id }));
+      await expect(probeServer(origin)).resolves.toMatchObject({
+        iconFileId: "",
+      });
+    }
+  });
+
   it("names the server by host when the instance does not answer", async () => {
     const fetch = vi
       .fn()
@@ -124,6 +191,18 @@ describe("probeServer", () => {
     vi.stubGlobal("fetch", fetch);
     await expect(probeServer(origin)).resolves.toMatchObject({
       ok: true,
+      named: false,
+      name: "chat.example.com",
+      description: "",
+      iconFileId: "",
+    });
+  });
+
+  it("is not named by an instance that answers with an error", async () => {
+    vi.stubGlobal("fetch", status({ code: "unavailable" }, 503));
+    await expect(probeServer(origin)).resolves.toMatchObject({
+      ok: true,
+      named: false,
       name: "chat.example.com",
     });
   });
@@ -135,6 +214,7 @@ describe("probeServer", () => {
       .mockResolvedValueOnce(json({ instanceName: "" }));
     vi.stubGlobal("fetch", fetch);
     await expect(probeServer(origin)).resolves.toMatchObject({
+      named: true,
       name: "chat.example.com",
     });
   });
@@ -244,5 +324,15 @@ describe("probeServer", () => {
       kind: "unreachable",
       detail: "certificate has expired",
     });
+  });
+});
+
+describe("isFileId", () => {
+  it("is a UUID and nothing else", () => {
+    expect(isFileId("0b9f6c7e-2a41-4a51-9d0e-6f1c2b3a4d5e")).toBe(true);
+    expect(isFileId("")).toBe(false);
+    expect(isFileId("0b9f6c7e-2a41-4a51-9d0e-6f1c2b3a4d5e/..")).toBe(false);
+    expect(isFileId("0b9f6c7e2a414a519d0e6f1c2b3a4d5e")).toBe(false);
+    expect(isFileId(undefined)).toBe(false);
   });
 });

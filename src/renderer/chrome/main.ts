@@ -1,8 +1,10 @@
 import type { ChromeState } from "../../shared/bridge";
+import { paintTile } from "../tile";
 import { ALERT, CAMERA, MIC, SCREEN, SLASH, svg } from "../voiceIcons";
 import { updatePill } from "./pill";
 
 const server = document.getElementById("server") as HTMLButtonElement;
+const tile = document.getElementById("tile") as HTMLSpanElement;
 const name = document.getElementById("name") as HTMLSpanElement;
 const dot = document.getElementById("dot") as HTMLSpanElement;
 const controls = document.getElementById("controls") as HTMLDivElement;
@@ -52,12 +54,23 @@ document.addEventListener(
   { passive: true },
 );
 
+// The tile as last painted. The state arrives for every badge and every
+// change in a call, and the picture is the same in nearly all of them.
+let painted = "";
+
 window.shell.onChromeState((state) => {
   document.body.style.background = state.color;
   document.body.style.color = state.symbol;
   document.body.style.setProperty("--accent", state.accent);
+  document.body.style.setProperty("--on-accent", state.onAccent);
   server.hidden = !state.name;
   name.textContent = state.name;
+  const icon = state.icon;
+  server.classList.toggle("tiled", icon !== null);
+  tile.hidden = icon === null;
+  const picture = `${icon}\n${state.name}`;
+  if (icon !== null && picture !== painted) paintTile(tile, state.name, icon);
+  painted = picture;
   dot.hidden = !state.dot;
   const pill = updatePill(state.update, state.newer);
   update.hidden = pill.hidden;
