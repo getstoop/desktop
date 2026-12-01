@@ -25,14 +25,14 @@
     "native": "node-gyp rebuild --directory native/keys"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.4",
-    "electron": "^45.2.3",
+    "@biomejs/biome": "^2.6.9",
+    "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "node-gyp": "^13.1.0",
     "typescript": "^7.0.2",
     "vite": "^7.0.0",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@11.23.0",
   "dependencies": {
