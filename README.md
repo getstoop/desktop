@@ -61,15 +61,15 @@ either repository show up without a rebuild. `make dev` prints the
 branch it runs and warns when `origin/main` has commits this checkout
 lacks.
 
-Type a server address on the first page: the app checks it and shows
-what answered (the server's icon, name and description) before it is
-added. Servers are kept in `servers.json` under the app's data
+Type a server address on the first page and press Continue: the app
+checks it and shows what answered (the server's icon, name and
+description), and Add adds it. Servers are kept in `servers.json` under the app's data
 directory, each in its own session partition, and switched from the menu
 in the title strip or with ⌘1 to ⌘9. What a server calls itself (its
 name, icon and description) is saved with it and read again whenever the
 server is asked what it is: at start, when one that could not be reached
-comes back, and when the window returns to the front after a while. The theme is the app's: chosen under App settings → Appearance,
-kept in `settings.json`, worn by every screen the app draws, and handed
+comes back, and when the window returns to the front after a while. The
+theme is the app's: chosen under App settings → Appearance, kept in `settings.json`, worn by every screen the app draws, and handed
 whole (every token) to each server's page through `window.stoop.theme`,
 so the web app wears it too and hides its own picker. `src/shared/themes.ts`
 is the app's copy of the web app's themes; the shape of a theme (its

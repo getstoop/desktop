@@ -14,8 +14,8 @@ import { isFileId } from "./probe";
 // probe that names it asks again, and until then the page draws the
 // server's initial.
 
-// The server stores a 512 px PNG. Twice that, and its upload cap, are
-// the most this reads or decodes.
+// The server stores a square 512 px PNG. Twice that edge, and its upload
+// cap, are the most this reads or decodes.
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_EDGE = 1024;
 // The largest tile is 44 px, drawn at up to two device pixels each.
@@ -62,28 +62,56 @@ export function loadIcon(origin: string, fileId: string): Promise<string> {
 }
 
 async function download(url: string): Promise<string> {
+  const stop = new AbortController();
   try {
     const res = await fetch(url, {
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.any([AbortSignal.timeout(6000), stop.signal]),
       // The icon is on the server or it is nowhere: a redirect could
       // name any address at all.
       redirect: "error",
       headers: { accept: "image/png" },
     });
     if (!res.ok) return "";
-    if (Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) return "";
-    const bytes = Buffer.from(await res.arrayBuffer());
-    if (bytes.length > MAX_BYTES) return "";
+    const bytes = await capped(res);
+    if (!bytes) return "";
     const size = pngSize(bytes);
-    if (!size || size.width > MAX_EDGE || size.height > MAX_EDGE) return "";
+    if (!size || size.width !== size.height || size.width > MAX_EDGE) return "";
     const image = nativeImage.createFromBuffer(bytes);
     if (image.isEmpty()) return "";
     const small =
       size.width > DRAWN_EDGE ? image.resize({ width: DRAWN_EDGE }) : image;
+    const drawn = small.getSize();
+    if (small.isEmpty() || !drawn.width || !drawn.height) return "";
     return small.toDataURL();
   } catch {
     return "";
+  } finally {
+    // Whatever is still on its way is not wanted.
+    stop.abort();
   }
+}
+
+// The body, read a piece at a time and given up on the moment it passes
+// the cap. Never read whole first: a server need not say how long its
+// answer is, and a compressed megabyte can unfold into a thousand. Null
+// for a body over the cap.
+async function capped(res: Response): Promise<Buffer | null> {
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) return null;
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const pieces: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    pieces.push(value);
+  }
+  return Buffer.concat(pieces);
 }
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

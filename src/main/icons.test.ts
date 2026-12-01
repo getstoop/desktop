@@ -1,14 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const image = vi.hoisted(() => ({ empty: false, resized: [] as unknown[] }));
+const image = vi.hoisted(() => ({
+  empty: false,
+  // What a resize comes back as: its width, 0 for one that failed.
+  resizedTo: 96,
+  resized: [] as unknown[],
+}));
 
 vi.mock("electron", () => ({
   nativeImage: {
     createFromBuffer: (bytes: Buffer) => ({
       isEmpty: () => image.empty,
+      getSize: () => ({ width: 1, height: 1 }),
       resize(options: unknown) {
         image.resized.push(options);
-        return { toDataURL: () => "data:image/png;base64,small" };
+        return {
+          isEmpty: () => image.resizedTo === 0,
+          getSize: () => ({ width: image.resizedTo, height: image.resizedTo }),
+          toDataURL: () => "data:image/png;base64,small",
+        };
       },
       toDataURL: () => `data:image/png;base64,${bytes.length}`,
     }),
@@ -43,6 +53,7 @@ async function icons() {
 
 beforeEach(() => {
   image.empty = false;
+  image.resizedTo = 96;
   image.resized = [];
 });
 
@@ -174,10 +185,51 @@ describe("loadIcon", () => {
     };
     await refused(new TextEncoder().encode("<svg onload=alert(1)></svg>"));
     await refused(png(30000, 30000));
+    await refused(png(512, 96));
+    await refused(png(96, 512));
     const heavy = new Uint8Array(2 * 1024 * 1024 + 1);
     heavy.set(png(512, 512));
     await refused(heavy);
     image.empty = true;
     await refused(png(512, 512));
+  });
+
+  it("stops reading a body that never says how long it is", async () => {
+    // Half a megabyte a piece, for as long as anyone goes on asking.
+    let sent = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 1;
+        controller.enqueue(new Uint8Array(512 * 1024));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fetch = vi.fn(
+      async (_url: string, _init: { signal: AbortSignal }) =>
+        new Response(endless, { headers: { "content-type": "image/png" } }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const { iconFor, loadIcon } = await icons();
+    await expect(loadIcon(origin, id)).resolves.toBe("");
+    expect(cancelled).toBe(true);
+    // Just past the 2 MB cap, and no further.
+    expect(sent).toBeLessThanOrEqual(6);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(iconFor(origin, id)).toBe("");
+  });
+
+  it("does not keep an icon whose small copy came out empty", async () => {
+    const fetch = vi.fn(async () => served(png(512, 512)));
+    vi.stubGlobal("fetch", fetch);
+    const { iconFor, loadIcon } = await icons();
+    image.resizedTo = 0;
+    await expect(loadIcon(origin, id)).resolves.toBe("");
+    expect(iconFor(origin, id)).toBe("");
+    image.resizedTo = 96;
+    await expect(loadIcon(origin, id)).resolves.not.toBe("");
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

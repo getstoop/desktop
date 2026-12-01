@@ -38,7 +38,13 @@ function forget() {
   checked = null;
   found.hidden = true;
   cancel.hidden = true;
-  submit.textContent = "Open";
+  submit.textContent = "Continue";
+}
+
+function clearError() {
+  input.removeAttribute("aria-invalid");
+  error.hidden = true;
+  detail.hidden = true;
 }
 
 function fail(kind: "unreachable" | "not-stoop", why: string) {
@@ -51,6 +57,7 @@ function fail(kind: "unreachable" | "not-stoop", why: string) {
   detail.textContent = why;
   error.hidden = false;
   detail.hidden = false;
+  input.focus();
 }
 
 form.addEventListener("submit", async (event) => {
@@ -58,10 +65,18 @@ form.addEventListener("submit", async (event) => {
   const address = input.value;
   submit.disabled = true;
   if (checked === address) {
+    // The add is on its way and cannot be called back, so nothing here
+    // may look as though it could: no Cancel, no other address.
+    cancel.disabled = true;
+    input.disabled = true;
+    submit.textContent = "Adding…";
     const probe = await window.shell.addServer(address);
     submit.disabled = false;
+    cancel.disabled = false;
+    input.disabled = false;
     // On a yes the main process has switched to the server.
-    if (!probe.ok) fail(probe.kind, probe.detail);
+    if (probe.ok) submit.textContent = "Add";
+    else fail(probe.kind, probe.detail);
     return;
   }
   submit.textContent = "Checking…";
@@ -83,16 +98,18 @@ form.addEventListener("submit", async (event) => {
   foundHost.textContent = `${probe.host} · Stoop ${probe.version}`;
   found.hidden = false;
   cancel.hidden = false;
+  clearError();
   submit.textContent = "Add";
   checked = address;
+  // The button was disabled while the address was checked, which drops
+  // the focus; Enter again should be the yes.
+  submit.focus();
 });
 cancel.addEventListener("click", () => {
   forget();
   input.focus();
 });
 input.addEventListener("input", () => {
-  input.removeAttribute("aria-invalid");
-  error.hidden = true;
-  detail.hidden = true;
+  clearError();
   forget();
 });
