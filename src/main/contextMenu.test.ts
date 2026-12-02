@@ -13,7 +13,7 @@ const click = (over: Partial<ContextMenuClick> = {}): ContextMenuClick => ({
   dictionarySuggestions: [],
   selectionText: "",
   editFlags: {
-    canUndo: false,
+    canUndo: true,
     canRedo: false,
     canCut: false,
     canCopy: false,
@@ -28,6 +28,8 @@ const click = (over: Partial<ContextMenuClick> = {}): ContextMenuClick => ({
 const actions = (): ContextMenuActions => ({
   replaceMisspelling: vi.fn(),
   learnSpelling: vi.fn(),
+  undo: vi.fn(),
+  redo: vi.fn(),
   cut: vi.fn(),
   copy: vi.fn(),
   paste: vi.fn(),
@@ -60,16 +62,24 @@ describe("contextMenuItems", () => {
   });
 
   it("offers the edit commands in a field", () => {
-    const items = contextMenuItems(click({ isEditable: true }), actions());
+    const does = actions();
+    const items = contextMenuItems(click({ isEditable: true }), does);
     expect(labels(items)).toEqual([
+      "Undo",
+      "Redo",
+      "separator",
       "Cut",
       "Copy",
       "Paste",
       "separator",
       "Select All",
     ]);
-    expect(items[0].enabled).toBe(false);
-    expect(items[2].enabled).toBe(true);
+    expect(items[0].enabled).toBe(true);
+    expect(items[1].enabled).toBe(false);
+    expect(items[3].enabled).toBe(false);
+    expect(items[5].enabled).toBe(true);
+    press(items, "Undo");
+    expect(does.undo).toHaveBeenCalled();
   });
 
   it("puts the corrections for a misspelled word first", () => {
@@ -87,6 +97,9 @@ describe("contextMenuItems", () => {
       "ten",
       "separator",
       "Learn Spelling",
+      "separator",
+      "Undo",
+      "Redo",
       "separator",
       "Cut",
       "Copy",

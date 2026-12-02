@@ -16,6 +16,8 @@ import {
 export interface ContextMenuActions {
   replaceMisspelling(word: string): void;
   learnSpelling(word: string): void;
+  undo(): void;
+  redo(): void;
   cut(): void;
   copy(): void;
   paste(): void;
@@ -60,6 +62,9 @@ export function contextMenuItems(
   }
   const can = click.editFlags;
   items.push(
+    { label: "Undo", enabled: can.canUndo, click: () => actions.undo() },
+    { label: "Redo", enabled: can.canRedo, click: () => actions.redo() },
+    { type: "separator" },
     { label: "Cut", enabled: can.canCut, click: () => actions.cut() },
     { label: "Copy", enabled: can.canCopy, click: () => actions.copy() },
     { label: "Paste", enabled: can.canPaste, click: () => actions.paste() },
@@ -80,6 +85,8 @@ export function attachContextMenu(wc: WebContents, win: BrowserWindow): void {
     const items = contextMenuItems(params, {
       replaceMisspelling: (word) => wc.replaceMisspelling(word),
       learnSpelling: (word) => wc.session.addWordToSpellCheckerDictionary(word),
+      undo: () => wc.undo(),
+      redo: () => wc.redo(),
       cut: () => wc.cut(),
       copy: () => wc.copy(),
       paste: () => wc.paste(),
