@@ -64,6 +64,11 @@ const stoop: StoopBridge = {
   },
   notificationsAllowed: () => notificationsOn,
   voiceCuesAllowed: () => voiceCuesOn,
+  onSystemActive(handler) {
+    const listener = () => handler();
+    ipcRenderer.on(IPC.stoopSystemActive, listener);
+    return () => ipcRenderer.removeListener(IPC.stoopSystemActive, listener);
+  },
 };
 
 contextBridge.exposeInMainWorld("stoop", stoop);

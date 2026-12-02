@@ -40,6 +40,7 @@ import { serverHint } from "./shortcuts";
 import { makeSlot, type Slot } from "./slot";
 import { loadWindowState, saveWindowState, type WindowState } from "./state";
 import { Switcher } from "./switcher";
+import { checkAfterLoad, watchSystemUse } from "./systemActive";
 import { activeTheme, onSystemTheme, paletteFor, shellTheme } from "./theme";
 import { AppTray, hideOnClose } from "./tray";
 import { windowIcon } from "./trayIcon";
@@ -75,6 +76,8 @@ const RECHECK_MS = 5 * 60 * 1000;
 const GATE_POLL_MS = 30 * 1000;
 // How long the strip says what just happened out of sight.
 const NOTICE_MS = 4000;
+
+const idleSeconds = () => powerMonitor.getSystemIdleTime();
 
 export class MainWindow {
   readonly win: BrowserWindow;
@@ -196,9 +199,13 @@ export class MainWindow {
     this.armDndEnd();
     const rearm = () => this.armDndEnd();
     powerMonitor.on("resume", rearm);
+    const unwatchUse = watchSystemUse(idleSeconds, () =>
+      this.tellServers(IPC.stoopSystemActive),
+    );
     this.win.on("closed", () => {
       unfollow();
       unwatch();
+      unwatchUse();
       clearTimeout(this.dndTimer);
       powerMonitor.off("resume", rearm);
       this.switcher.destroy();
@@ -295,6 +302,7 @@ export class MainWindow {
     });
     this.slots.set(server.id, slot);
     this.keepZoom(slot.view.webContents);
+    this.tellUseAfterLoad(slot.view.webContents);
     this.win.contentView.addChildView(slot.view);
     this.layout();
     void this.checkAndLoad(server);
@@ -531,6 +539,19 @@ export class MainWindow {
     });
   }
 
+  // A page that has just loaded hears whether the computer is in use a
+  // moment later, rather than at the next minute's check.
+  private tellUseAfterLoad(wc: WebContents) {
+    let cancel = () => {};
+    wc.on("did-finish-load", () => {
+      cancel();
+      cancel = checkAfterLoad(idleSeconds, () => {
+        if (!wc.isDestroyed()) wc.send(IPC.stoopSystemActive);
+      });
+    });
+    wc.on("destroyed", () => cancel());
+  }
+
   // The switch as it stands, for a page asking as it loads.
   get dnd(): DndSwitch {
     const { dnd, dndUntil } = this.tray.settings;
@@ -563,10 +584,10 @@ export class MainWindow {
 
   // One message to every server page that has one to receive it. The
   // shell's own pages are told through pushChrome and the settings view.
-  private tellServers(channel: string, value: unknown) {
+  private tellServers(channel: string, ...value: unknown[]) {
     for (const slot of this.slots.values()) {
       if (!slot.view.webContents.isDestroyed())
-        slot.view.webContents.send(channel, value);
+        slot.view.webContents.send(channel, ...value);
     }
   }
 
