@@ -4,7 +4,7 @@
 
 import type { ThemePreference } from "./themes";
 
-export const BRIDGE = 6;
+export const BRIDGE = 7;
 
 export type ShortcutName = "pushToTalk";
 
@@ -40,6 +40,11 @@ export interface StoopBridge {
   // for the same reason as notificationsAllowed: contextBridge copies
   // values once, at load, and the switch moves while a page is open.
   voiceCuesAllowed(): boolean;
+  // Bridge 7. The computer is in use: input anywhere on it in the last
+  // minute, from the system's idle time. Called about once a minute
+  // while it is, and not at all while it sits idle; the page tells its
+  // server, which holds back pushes to the person's other devices.
+  onSystemActive(handler: () => void): () => void;
 }
 
 export type VoiceKind =
@@ -126,6 +131,7 @@ export const IPC = {
   getDnd: "stoop:get-dnd",
   stoopNotifications: "stoop:notifications",
   stoopVoiceCues: "stoop:voice-cues",
+  stoopSystemActive: "stoop:system-active",
   probe: "shell:probe",
   addServer: "shell:add-server",
   removeServer: "shell:remove-server",
