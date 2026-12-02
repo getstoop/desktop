@@ -9,6 +9,7 @@ import {
 import type { Palette, VoiceReport } from "../shared/bridge";
 import { IPC } from "../shared/bridge";
 import type { ThemeId } from "../shared/themes";
+import { attachContextMenu } from "./contextMenu";
 import { answerScreenShare } from "./screenshare";
 import { partitionFor, type Server } from "./servers";
 import type { Settings } from "./settings";
@@ -102,6 +103,7 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
     if (details.isMainFrame && !details.isSameDocument) host.left(slot);
   });
   wc.on("render-process-gone", () => host.left(slot));
+  attachContextMenu(wc, host.win);
   wc.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url);
     return { action: "deny" };
