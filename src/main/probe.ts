@@ -57,11 +57,27 @@ export async function probeServer(origin: string): Promise<Probe> {
       detail: `${origin}/version answered, but not as Stoop`,
     };
   }
-  const status = await instanceStatus(origin);
   return {
     ok: true,
     version: body.version,
     bridge: typeof body.bridge === "number" ? body.bridge : 0,
+    ...(await probeIdentity(origin)),
+  };
+}
+
+// What a server calls itself, asked on its own: the instance status alone,
+// without the version check. For a server already up and showing, where
+// the question is only whether its name or icon moved (the description
+// comes along and is kept, though only the add page shows it).
+// named is false when it did not answer, which refreshIdentity ignores.
+export async function probeIdentity(origin: string): Promise<{
+  named: boolean;
+  name: string;
+  description: string;
+  iconFileId: string;
+}> {
+  const status = await instanceStatus(origin);
+  return {
     named: status !== null,
     name: status?.name || new URL(origin).host,
     description: status?.description ?? "",

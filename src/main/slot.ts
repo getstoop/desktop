@@ -28,6 +28,9 @@ export interface Slot {
   loaded: boolean;
   gated: boolean;
   probedAt: number;
+  // When it was last asked what it calls itself, by a check or by the
+  // switcher opening.
+  identityAt: number;
   // Why the gate page stands in, for showing it again on a switch.
   gate?: { kind: string; detail: string };
   // The server publishes a bridge level above what this app implements.
@@ -93,6 +96,7 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
     loaded: false,
     gated: false,
     probedAt: 0,
+    identityAt: 0,
     newer: false,
     version: "",
     voice: null,
