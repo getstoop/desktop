@@ -26,7 +26,7 @@ import { type DeepLink, targetUrl } from "./deeplink";
 import { iconFor, loadIcon } from "./icons";
 import { askKeyAccess, keyAccess } from "./keys";
 import { appMenu, serverMenuItems } from "./menu";
-import { meetsMinimum, probeServer } from "./probe";
+import { meetsMinimum, probeIdentity, probeServer } from "./probe";
 import {
   type Identity,
   loadServers,
@@ -74,6 +74,11 @@ const rendererFile = (page: string) =>
 // GATE_POLL_MS regardless, so the page clears as soon as it can.
 const RECHECK_MS = 5 * 60 * 1000;
 const GATE_POLL_MS = 30 * 1000;
+// How old a server's last word on its name and icon may be before
+// opening the switcher asks again. Short, so a name changed in Server
+// settings shows the next time the panel opens; long enough that a
+// panel flicked open and shut does not ask every time.
+const IDENTITY_MS = 5 * 1000;
 // How long the strip says what just happened out of sight.
 const NOTICE_MS = 4000;
 
@@ -315,6 +320,9 @@ export class MainWindow {
   private async checkAndLoad(server: Server) {
     const slot = this.slots.get(server.id);
     if (!slot) return;
+    // Asked now, so an older question from the switcher still out
+    // cannot write over what this one brings back.
+    slot.identityAt = Date.now();
     const probe = await probeServer(server.url);
     slot.probedAt = Date.now();
     if (!probe.ok) {
@@ -747,7 +755,42 @@ export class MainWindow {
     else {
       this.voicePanel.hide(false);
       this.switcher.show(this.switcherView());
+      this.refreshIdentities();
     }
+  }
+
+  // Asks every server that is up what it calls itself now, and repaints
+  // whatever moved: the panel in place, the strip, the menu and the tray.
+  // An admin who renames the server or changes its icon would otherwise
+  // see the old ones until the window next came
+  // back to the front after a while. Only the instance status is asked,
+  // never the version: a server that does not answer here keeps its page
+  // and its name, and the regular checks decide whether it is down.
+  private refreshIdentities() {
+    const now = Date.now();
+    for (const slot of this.slots.values()) {
+      if (slot.gated || !slot.loaded) continue;
+      if (now - slot.identityAt < IDENTITY_MS) continue;
+      slot.identityAt = now;
+      void this.refreshIdentity(slot, now);
+    }
+  }
+
+  private async refreshIdentity(slot: Slot, asked: number) {
+    const { server } = slot;
+    const found = await probeIdentity(server.url);
+    // Removed while the question was out, or asked again since: the
+    // later answer is the one that counts.
+    if (this.win.isDestroyed() || !this.servers.includes(server)) return;
+    if (slot.identityAt !== asked) return;
+    // An icon that failed to load before gets another try; it does
+    // nothing when the icon is already here or there is none.
+    void this.fetchIcon(server);
+    if (!refreshIdentity(server, found)) return;
+    saveServers(this.servers);
+    this.rebuildAppMenu();
+    this.tray.refresh();
+    this.pushChrome();
   }
 
   closeSwitcher() {

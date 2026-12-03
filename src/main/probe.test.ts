@@ -3,6 +3,7 @@ import {
   isFileId,
   meetsMinimum,
   normalizeServerUrl,
+  probeIdentity,
   probeServer,
 } from "./probe";
 
@@ -323,6 +324,46 @@ describe("probeServer", () => {
     await expect(probeServer(origin)).resolves.toMatchObject({
       kind: "unreachable",
       detail: "certificate has expired",
+    });
+  });
+});
+
+describe("probeIdentity", () => {
+  const origin = "https://chat.example.com";
+  const id = "0b6f6a52-2f1c-4d4e-9a55-3f3c1b2a9d10";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks the instance alone, never /version", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          instanceName: "Renamed",
+          instanceDescription: "New words",
+          instanceIconFileId: id,
+        }),
+        { headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await expect(probeIdentity(origin)).resolves.toEqual({
+      named: true,
+      name: "Renamed",
+      description: "New words",
+      iconFileId: id,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toBe(
+      `${origin}/stoop.instance.v1.InstanceService/GetInstanceStatus`,
+    );
+  });
+
+  it("is not named when the instance does not answer", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("boom")));
+    await expect(probeIdentity(origin)).resolves.toMatchObject({
+      named: false,
     });
   });
 });
