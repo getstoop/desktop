@@ -322,7 +322,8 @@ export class MainWindow {
     if (!slot) return;
     // Asked now, so an older question from the switcher still out
     // cannot write over what this one brings back.
-    slot.identityAt = Date.now();
+    const asked = Date.now();
+    slot.identityAt = asked;
     const probe = await probeServer(server.url);
     slot.probedAt = Date.now();
     if (!probe.ok) {
@@ -336,7 +337,8 @@ export class MainWindow {
     // Every answer is a chance to learn what the server calls itself now:
     // at start, when a gated server comes back, and when the window
     // returns to the front after a while (recheck).
-    if (refreshIdentity(server, probe)) {
+    // Unless the switcher has asked since: its answer is the newer one.
+    if (slot.identityAt === asked && refreshIdentity(server, probe)) {
       saveServers(this.servers);
       // The menu and the tray list servers by name.
       this.rebuildAppMenu();
@@ -783,10 +785,12 @@ export class MainWindow {
     // later answer is the one that counts.
     if (this.win.isDestroyed() || !this.servers.includes(server)) return;
     if (slot.identityAt !== asked) return;
-    // An icon that failed to load before gets another try; it does
-    // nothing when the icon is already here or there is none.
+    const changed = refreshIdentity(server, found);
+    // After the identity, so a new icon id is the one fetched. Every
+    // time, so an icon that failed to load before gets another try; it
+    // does nothing when the icon is already here or there is none.
     void this.fetchIcon(server);
-    if (!refreshIdentity(server, found)) return;
+    if (!changed) return;
     saveServers(this.servers);
     this.rebuildAppMenu();
     this.tray.refresh();
