@@ -2,7 +2,7 @@
   "name": "stoop-desktop",
   "productName": "Stoop",
   "desktopName": "stoop-desktop.desktop",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Stoop for the desktop: a shell around the web app your server already serves.",
   "private": true,
   "license": "FSL-1.1-ALv2",
