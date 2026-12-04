@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { app } from "electron";
 import { autoUpdater } from "electron-updater";
 import type { UpdateState } from "../shared/bridge";
+import { writeAppImageEntry } from "./launcher";
 
 // The app keeping itself current: electron-updater against the
 // repository's releases. electron-builder attaches a latest*.yml to each
@@ -60,6 +61,12 @@ export class Updates {
     );
     autoUpdater.on("error", (err) =>
       this.set({ kind: "error", detail: describe(err) }),
+    );
+    // An AppImage with a version in its name is replaced under the new
+    // version's name. Installed on quit, the new file does not start, so
+    // nothing else would repoint the entry that hands it stoop:// links.
+    autoUpdater.on("appimage-filename-updated", (path) =>
+      writeAppImageEntry(path),
     );
   }
 
