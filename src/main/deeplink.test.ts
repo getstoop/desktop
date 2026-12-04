@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type DeepLink,
   linkFromArgv,
+  linkToServer,
   parseDeepLink,
   targetUrl,
 } from "./deeplink";
@@ -121,6 +122,70 @@ describe("targetUrl", () => {
       path: "//evil.example.net/x",
     };
     expect(targetUrl(link, server)).toBeNull();
+  });
+});
+
+describe("linkToServer", () => {
+  const other = "https://club.example.org";
+  const servers = [server, other];
+
+  it("reads a link to another server in the list as an open link", () => {
+    expect(linkToServer(`${other}/c/general?m=12#x`, servers, server)).toEqual({
+      action: "open",
+      server: other,
+      path: "/c/general?m=12#x",
+    });
+    expect(linkToServer(other, servers, server)).toEqual({
+      action: "open",
+      server: other,
+      path: "/",
+    });
+  });
+
+  it("leaves a link to the page's own server alone", () => {
+    expect(linkToServer(`${server}/c/general`, servers, server)).toBeNull();
+  });
+
+  it("leaves a link to anywhere else alone", () => {
+    expect(linkToServer("https://example.net/a", servers, server)).toBeNull();
+    expect(
+      linkToServer("https://club.example.org.example.net/", servers, server),
+    ).toBeNull();
+    expect(
+      linkToServer("http://club.example.org/", servers, server),
+    ).toBeNull();
+    expect(
+      linkToServer("https://club.example.org:8443/", servers, server),
+    ).toBeNull();
+    expect(linkToServer("mailto:robin@example.org", servers, server)).toBe(
+      null,
+    );
+    expect(linkToServer("not a link", servers, server)).toBeNull();
+  });
+
+  it("leaves a link that carries a name or password alone", () => {
+    expect(
+      linkToServer("https://robin:pw@club.example.org/", servers, server),
+    ).toBeNull();
+  });
+
+  it("leaves what is not a page to the browser", () => {
+    for (const path of [
+      "/files/0190f3a2",
+      "/auth/oidc/acme/start",
+      "/hooks/abc",
+      "/version",
+      "/ws",
+    ])
+      expect(linkToServer(other + path, servers, server)).toBeNull();
+    // A page whose name only starts the same way is still a page.
+    expect(linkToServer(`${other}/versions`, servers, server)).not.toBeNull();
+  });
+
+  it("refuses a path that could leave the server", () => {
+    expect(linkToServer(`${other}//evil.example.net/x`, servers, server)).toBe(
+      null,
+    );
   });
 });
 

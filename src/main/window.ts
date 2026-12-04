@@ -22,7 +22,7 @@ import type {
 import { BRIDGE, IPC } from "../shared/bridge";
 import { type ThemeId, themePreference } from "../shared/themes";
 import { Calls } from "./calls";
-import { type DeepLink, targetUrl } from "./deeplink";
+import { type DeepLink, linkToServer, targetUrl } from "./deeplink";
 import { iconFor, loadIcon } from "./icons";
 import { askKeyAccess, keyAccess } from "./keys";
 import { appMenu, serverMenuItems } from "./menu";
@@ -303,6 +303,15 @@ export class MainWindow {
       focused: () => {
         if (this.front !== server.id) this.show(server.id);
         if (!this.win.isFocused()) this.reveal();
+      },
+      openedHere: (url) => {
+        const link = linkToServer(
+          url,
+          this.servers.map((s) => s.url),
+          server.url,
+        );
+        if (link) this.openDeepLink(link);
+        return link !== null;
       },
     });
     this.slots.set(server.id, slot);
