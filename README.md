@@ -139,8 +139,12 @@ stops. The scheme is claimed by the installer, so it only works in a
 built app — `pnpm package:dir`, open the app once, then
 `open "stoop://open?server=…&path=/"`. `make dev` claims the scheme for
 the Electron binary running this checkout, which is enough to try the
-routing but is not what a person would have. An AppImage has no install
-step and may not register the scheme at all; the `.deb` does.
+routing but is not what a person would have. On Linux the `.deb`
+installs the desktop entry that claims the scheme. An AppImage has no
+install step, so each time it starts it writes a hidden entry of its own
+into `~/.local/share/applications`, pointing at wherever the file is: a
+link works once the app has been opened, and after the file is moved,
+once it has been opened again.
 
 ## Layout
 
@@ -159,6 +163,7 @@ src/main/       the Electron main process
                   origin and handed to the app's pages as a small data URL
   deeplink.ts     stoop:// links: what one may say, and where it may go
                   and which web links lead to a server already here
+  launcher.ts     the desktop entry an AppImage writes so links reach it
   screenshare.ts  answers getDisplayMedia
   updates.ts      the app updating itself from the releases
   pushToTalk.ts   Ctrl+` held from any app: unmute, then mute on release

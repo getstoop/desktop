@@ -9,6 +9,7 @@ import {
 import { type DeepLink, linkFromArgv, parseDeepLink, SCHEME } from "./deeplink";
 import { loadIcon } from "./icons";
 import { KEY_ACCESS_SETTINGS } from "./keys";
+import { claimAsAppImage } from "./launcher";
 import { meetsMinimum, normalizeServerUrl, probeServer } from "./probe";
 import type { Settings } from "./settings";
 import { markQuitting } from "./tray";
@@ -185,12 +186,15 @@ function start() {
 
 // Registers stoop:// for this binary; the installer does it too.
 // Unpackaged, the binary is Electron, so the entry point goes with it.
+// On Linux the claim names a desktop entry: the one the .deb installs
+// (desktopName in package.json), or the one an AppImage writes for
+// itself, which makes its own claim (launcher.ts).
 function claimScheme() {
   if (!app.isPackaged && process.argv.length >= 2)
     app.setAsDefaultProtocolClient(SCHEME, process.execPath, [
       resolve(process.argv[1]),
     ]);
-  else app.setAsDefaultProtocolClient(SCHEME);
+  else if (!claimAsAppImage()) app.setAsDefaultProtocolClient(SCHEME);
 }
 
 // A patch from the settings page is remote input: only the fields that

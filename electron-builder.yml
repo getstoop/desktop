@@ -18,8 +18,11 @@ extraResources:
   - from: native/keys/build/Release/keys.node
     to: app.asar.unpacked/keys.node
 # stoop:// — the Info.plist entry on macOS and the registry keys the NSIS
-# installer writes on Windows. Linux carries it on the desktop entry, so
-# the .deb registers it and an AppImage, having no install step, may not.
+# installer writes on Windows. Linux carries it on the desktop entry: the
+# .deb installs one, and an AppImage, having no install step, writes its
+# own, under its own name, each time it starts (src/main/launcher.ts).
+# desktopName in package.json is the name the app claims the scheme for
+# when it is not an AppImage: the .deb's entry.
 protocols:
   - name: Stoop
     schemes: [stoop]
