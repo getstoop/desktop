@@ -16,36 +16,12 @@ body.picker {
   font-size: 13px;
   color: var(--text-muted);
 }
-.picker-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.tabs,
-.modes {
+.tabs {
   display: flex;
   gap: 8px;
 }
-.tabs .chip.active,
-.modes .chip:has(input:checked) {
+.tabs .chip.active {
   border-color: var(--accent);
-}
-/* A pair of radios drawn as the tabs are: the input stays for the
-   keyboard (arrows move between the two) and only its dot is hidden. */
-.modes .chip {
-  cursor: pointer;
-}
-.modes input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.modes .chip:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.modes span {
-  color: var(--text-muted);
 }
 .grid {
   flex: 1;
@@ -104,6 +80,61 @@ body.picker {
   grid-column: 1 / -1;
   font-size: 13px;
   color: var(--text-muted);
+}
+.picker-kind h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+/* A pair of radios drawn as cards: the input stays for the keyboard
+   (arrows move between the two) and only its dot is hidden. */
+.kind {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.kind:hover {
+  border-color: var(--text-muted);
+}
+.kind:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.kind:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kind input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.kind svg {
+  flex: none;
+  margin-top: 2px;
+}
+.kind-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.kind-text strong {
+  color: var(--text);
+  font-size: 14px;
 }
 .picker-foot {
   display: flex;
