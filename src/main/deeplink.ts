@@ -6,6 +6,9 @@
  * stoop://auth?server=<origin>&code=<code>
  * ```
  *
+ * A plain web link to a server the app holds is read as the first shape
+ * (linkToServer).
+ *
  * Imports no Electron. docs/architecture/desktop.md in the server repo.
  *
  * @module
@@ -66,6 +69,44 @@ function safePath(raw: string | null): string | null {
   if (!raw?.startsWith("/")) return null;
   if (raw.startsWith("//") || raw.includes("\\")) return null;
   return raw;
+}
+
+// What a server answers that is not a page of its web app: files,
+// sign-in legs, webhooks and its own endpoints. A link to one of these
+// stays the browser's. This sorts links, and guards nothing: a
+// stoop://open link may name any path.
+const NOT_PAGES =
+  /^\/(auth|files|hooks|livekit|healthz|ready|ws|metrics|version)(\/|$)/;
+
+/**
+ * Reads a web link clicked on one server's page as an `open` link when it
+ * leads to a page on another server the app holds.
+ *
+ * @param raw - the address the page tried to open
+ * @param servers - origins of the servers in the list
+ * @param from - origin of the server whose page it was clicked on; a link
+ *   to that server is left alone, because its page opens its own
+ *   addresses outside on purpose (provider sign-in)
+ * @returns the link, or null when the address is for the browser
+ */
+export function linkToServer(
+  raw: string,
+  servers: readonly string[],
+  from: string,
+): DeepLink | null {
+  if (!raw || raw.length > MAX_LINK) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.username || url.password) return null;
+  if (url.origin === from || !servers.includes(url.origin)) return null;
+  if (NOT_PAGES.test(url.pathname)) return null;
+  const path = safePath(url.pathname + url.search + url.hash);
+  return path ? { action: "open", server: url.origin, path } : null;
 }
 
 /**

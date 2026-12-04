@@ -58,6 +58,10 @@ export interface SlotHost {
   failed(slot: Slot, detail: string): void;
   // The page took the focus.
   focused(slot: Slot): void;
+  // A link leaving this server: opened here when it leads to another
+  // server in the list, and true said back; false leaves it to the
+  // browser.
+  openedHere(url: string): boolean;
 }
 
 // Makes the server's view, hidden and not yet loaded or placed: the
@@ -108,14 +112,19 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
   });
   wc.on("render-process-gone", () => host.left(slot));
   attachContextMenu(wc, host.win);
+  // A link to another server in the list switches to it; anything else
+  // that leaves this page is the browser's.
+  const leave = (url: string) => {
+    if (!host.openedHere(url)) void shell.openExternal(url);
+  };
   wc.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    leave(url);
     return { action: "deny" };
   });
   wc.on("will-navigate", (event, next) => {
     if (new URL(next).origin !== server.url) {
       event.preventDefault();
-      void shell.openExternal(next);
+      leave(next);
     }
   });
   // The theme may have moved between the view being made and the page

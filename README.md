@@ -162,6 +162,7 @@ src/main/       the Electron main process
   icons.ts        a server's icon, fetched by main from the server's own
                   origin and handed to the app's pages as a small data URL
   deeplink.ts     stoop:// links: what one may say, and where it may go
+                  and which web links lead to a server already here
   launcher.ts     the desktop entry an AppImage writes so links reach it
   screenshare.ts  answers getDisplayMedia
   updates.ts      the app updating itself from the releases

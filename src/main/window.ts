@@ -22,7 +22,7 @@ import type {
 import { BRIDGE, IPC } from "../shared/bridge";
 import { type ThemeId, themePreference } from "../shared/themes";
 import { Calls } from "./calls";
-import { type DeepLink, targetUrl } from "./deeplink";
+import { type DeepLink, linkToServer, targetUrl } from "./deeplink";
 import { iconFor, loadIcon } from "./icons";
 import { askKeyAccess, keyAccess } from "./keys";
 import { appMenu, serverMenuItems } from "./menu";
@@ -303,6 +303,20 @@ export class MainWindow {
       focused: () => {
         if (this.front !== server.id) this.show(server.id);
         if (!this.win.isFocused()) this.reveal();
+      },
+      openedHere: (url) => {
+        const link = linkToServer(
+          url,
+          this.servers.map((s) => s.url),
+          server.url,
+        );
+        if (!link) return false;
+        // Opening it reloads that server's page, which would end a call
+        // the person is in there. The browser takes the link instead.
+        const target = this.servers.find((s) => s.url === link.server);
+        if (target && this.slots.get(target.id)?.voice) return false;
+        this.openDeepLink(link);
+        return true;
       },
     });
     this.slots.set(server.id, slot);
