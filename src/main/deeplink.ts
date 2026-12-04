@@ -73,9 +73,10 @@ function safePath(raw: string | null): string | null {
 
 // What a server answers that is not a page of its web app: files,
 // sign-in legs, webhooks and its own endpoints. A link to one of these
-// stays the browser's.
+// stays the browser's. This sorts links, and guards nothing: a
+// stoop://open link may name any path.
 const NOT_PAGES =
-  /^\/(auth|files|hooks|healthz|ready|ws|metrics|version)(\/|$)/;
+  /^\/(auth|files|hooks|livekit|healthz|ready|ws|metrics|version)(\/|$)/;
 
 /**
  * Reads a web link clicked on one server's page as an `open` link when it
