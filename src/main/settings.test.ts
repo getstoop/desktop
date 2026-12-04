@@ -29,6 +29,7 @@ const DEFAULTS: Settings = {
   pushToTalk: false,
   volumeKeys: true,
   zoom: 0,
+  shareMode: "detail",
 };
 
 const write = (raw: unknown) =>
@@ -80,6 +81,13 @@ describe("loadSettings", () => {
     expect(loadSettings().zoom).toBe(0);
   });
 
+  it("keeps the last share mode and reads anything else as detail", () => {
+    write({ shareMode: "motion" });
+    expect(loadSettings().shareMode).toBe("motion");
+    write({ shareMode: "fast" });
+    expect(loadSettings().shareMode).toBe("detail");
+  });
+
   it("keeps do not disturb that has not ended", () => {
     const until = Date.now() + 60_000;
     write({ dnd: true, dndUntil: until });
@@ -110,6 +118,7 @@ describe("saveSettings", () => {
       launchAtLogin: true,
       theme: { ...DEFAULT_THEME, mode: "system", light: "newsprint" },
       notifications: false,
+      shareMode: "motion",
     };
     saveSettings(settings);
     expect(loadSettings()).toEqual(settings);

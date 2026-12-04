@@ -3,6 +3,7 @@ import {
   BRIDGE,
   type DndSwitch,
   IPC,
+  type ShareMode,
   type ShellTheme,
   type ShortcutName,
   type StoopBridge,
@@ -69,6 +70,11 @@ const stoop: StoopBridge = {
     ipcRenderer.on(IPC.stoopSystemActive, listener);
     return () => ipcRenderer.removeListener(IPC.stoopSystemActive, listener);
   },
+  // Asked of main, not pushed here: main records the mode before it hands
+  // the share over, so a page asking once getDisplayMedia resolves always
+  // gets that share's.
+  screenShareMode: () =>
+    ipcRenderer.invoke(IPC.screenShareMode) as Promise<ShareMode>,
 };
 
 contextBridge.exposeInMainWorld("stoop", stoop);

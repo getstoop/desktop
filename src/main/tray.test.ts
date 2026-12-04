@@ -98,6 +98,7 @@ const settings = (keepRunning: boolean): Settings => ({
   pushToTalk: false,
   volumeKeys: true,
   zoom: 0,
+  shareMode: "detail",
 });
 
 describe("hideOnClose", () => {

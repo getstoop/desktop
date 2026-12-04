@@ -6,7 +6,7 @@ import {
   shell,
   WebContentsView,
 } from "electron";
-import type { Palette, VoiceReport } from "../shared/bridge";
+import type { Palette, ShareMode, VoiceReport } from "../shared/bridge";
 import { IPC } from "../shared/bridge";
 import type { ThemeId } from "../shared/themes";
 import { attachContextMenu } from "./contextMenu";
@@ -51,6 +51,8 @@ export interface SlotHost {
   palette(): Palette;
   theme(): ThemeId;
   settings(): Settings;
+  // The screen picker chose a share mode: kept as the next one's start.
+  rememberShareMode(mode: ShareMode): void;
   bannersAllowed(): boolean;
   // The page reloaded, navigated away or crashed.
   left(slot: Slot): void;
@@ -72,6 +74,10 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
     ses,
     () => (host.win.isDestroyed() ? null : host.win),
     () => host.palette(),
+    {
+      last: () => host.settings().shareMode,
+      remember: (mode) => host.rememberShareMode(mode),
+    },
   );
   ses.setUserAgent(desktopUserAgent(ses.getUserAgent()));
   const view = new WebContentsView({

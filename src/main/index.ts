@@ -11,6 +11,7 @@ import { loadIcon } from "./icons";
 import { KEY_ACCESS_SETTINGS } from "./keys";
 import { claimAsAppImage } from "./launcher";
 import { meetsMinimum, normalizeServerUrl, probeServer } from "./probe";
+import { screenShareMode } from "./screenshare";
 import type { Settings } from "./settings";
 import { markQuitting } from "./tray";
 import { Updates } from "./updates";
@@ -67,6 +68,9 @@ function start() {
   ipcMain.on(IPC.getDnd, (event) => {
     event.returnValue = main?.dnd ?? { on: false, until: null };
   });
+  // A server page asking what its latest screen share was tuned for, once
+  // getDisplayMedia has resolved.
+  ipcMain.handle(IPC.screenShareMode, () => screenShareMode());
   ipcMain.on(IPC.setBadge, (event, count: number) =>
     main?.setBadge(event.sender.id, count),
   );

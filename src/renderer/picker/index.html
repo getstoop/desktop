@@ -18,6 +18,29 @@
       <button id="tabWindows" type="button" class="chip" role="tab" aria-selected="false">Windows</button>
     </div>
     <div id="grid" class="grid" role="listbox" aria-label="What to share"></div>
+    <section class="picker-kind">
+      <h2 id="kindHeading">What are you sharing?</h2>
+      <div class="kinds" role="radiogroup" aria-labelledby="kindHeading">
+        <label class="kind">
+          <input id="modeDetail" type="radio" name="mode" value="detail" checked />
+          <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /><path d="M9 12h6M9 15h6M9 18h4" /></svg>
+          <span class="kind-text">
+            <strong>Documents and text</strong>
+            <span>Docs, code, slides, websites. Small text stays sharp and readable.</span>
+            <small>Sharpest picture · 15 frames a second</small>
+          </span>
+        </label>
+        <label class="kind">
+          <input id="modeMotion" type="radio" name="mode" value="motion" />
+          <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="11" rx="5.5" /><path d="M7 11v3M5.5 12.5h3" /><path d="M15.5 11.5h.01M18 13.5h.01" /></svg>
+          <span class="kind-text">
+            <strong>Games and video</strong>
+            <span>Anything that moves. Motion stays smooth, fine text is a little softer.</span>
+            <small>Smoothest motion · 30 frames a second</small>
+          </span>
+        </label>
+      </div>
+    </section>
     <footer class="picker-foot">
       <label id="audioRow" class="audio" hidden><input id="audio" type="checkbox" checked /> Share system audio</label>
       <span class="spacer"></span>
