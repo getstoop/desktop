@@ -10,6 +10,8 @@ const audioRow = document.getElementById("audioRow") as HTMLLabelElement;
 const audio = document.getElementById("audio") as HTMLInputElement;
 const tabScreens = document.getElementById("tabScreens") as HTMLButtonElement;
 const tabWindows = document.getElementById("tabWindows") as HTMLButtonElement;
+const modeDetail = document.getElementById("modeDetail") as HTMLInputElement;
+const modeMotion = document.getElementById("modeMotion") as HTMLInputElement;
 
 let sources: PickerSource[] = [];
 let kind: "screen" | "window" = "screen";
@@ -69,6 +71,7 @@ function confirm() {
   window.shell.pickerChoose({
     id: selected.id,
     audio: !audioRow.hidden && audio.checked,
+    mode: modeMotion.checked ? "motion" : "detail",
   });
 }
 
@@ -93,6 +96,8 @@ document.addEventListener("keydown", (event) => {
 window.shell.onPickerSources((payload) => {
   sources = payload.sources;
   audioRow.hidden = !payload.audio;
+  modeMotion.checked = payload.mode === "motion";
+  modeDetail.checked = !modeMotion.checked;
   const first = sources.find((s) => s.kind === "screen") ?? sources[0];
   if (first) select(first);
   showKind(first?.kind ?? "screen");

@@ -293,6 +293,10 @@ export class MainWindow {
       palette: () => this.palette(),
       theme: () => this.theme,
       settings: () => this.tray.settings,
+      rememberShareMode: (shareMode) => {
+        if (shareMode !== this.tray.settings.shareMode)
+          this.tray.update({ shareMode });
+      },
       bannersAllowed: () => this.bannersAllowed(),
       left: (slot) => this.calls.drop(slot),
       failed: (slot, detail) => {

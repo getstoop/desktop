@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "electron";
+import type { ShareMode } from "../shared/bridge";
 import {
   DEFAULT_THEME,
   type ThemePreference,
@@ -39,6 +40,9 @@ export interface Settings {
   // the gate with them (zoom.ts). One for the app, so switching servers
   // doesn't change it. The title strip and its panels stay as they are.
   zoom: number;
+  // The screen share mode last chosen in the picker, which the next one
+  // starts on. Chosen there only; App settings does not show it.
+  shareMode: ShareMode;
 }
 
 const DEFAULTS: Settings = {
@@ -52,6 +56,7 @@ const DEFAULTS: Settings = {
   pushToTalk: false,
   volumeKeys: true,
   zoom: 0,
+  shareMode: "detail",
 };
 const file = () => join(app.getPath("userData"), "settings.json");
 
@@ -66,12 +71,19 @@ export function loadSettings(): Settings {
       ...raw,
       theme: themePreference(raw.theme),
       zoom: zoomLevel(raw.zoom),
+      shareMode: shareMode(raw.shareMode),
       dnd,
       dndUntil: dnd ? until : null,
     };
   } catch {
     return { ...DEFAULTS };
   }
+}
+
+// A mode read from the file or sent by the picker; anything else is
+// detail, the default.
+export function shareMode(value: unknown): ShareMode {
+  return value === "motion" ? "motion" : "detail";
 }
 
 export function saveSettings(settings: Settings) {

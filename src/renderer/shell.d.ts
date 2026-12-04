@@ -7,6 +7,7 @@ import type {
   PickerSource,
   Probe,
   SettingsView,
+  ShareMode,
   SwitcherView,
   UpdateState,
   VoiceAction,
@@ -42,9 +43,15 @@ declare global {
       installUpdate(): void;
       onUpdateState(handler: (state: UpdateState) => void): void;
       onPickerSources(
-        handler: (payload: { sources: PickerSource[]; audio: boolean }) => void,
+        handler: (payload: {
+          sources: PickerSource[];
+          audio: boolean;
+          mode: ShareMode;
+        }) => void,
       ): void;
-      pickerChoose(choice: { id: string; audio: boolean } | null): void;
+      pickerChoose(
+        choice: { id: string; audio: boolean; mode: ShareMode } | null,
+      ): void;
       openExternal(url: string): void;
       // System Settings → Privacy & Security → Input Monitoring (macOS).
       openKeyAccess(): void;

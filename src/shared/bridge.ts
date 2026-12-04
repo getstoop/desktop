@@ -4,7 +4,7 @@
 
 import type { ThemePreference } from "./themes";
 
-export const BRIDGE = 7;
+export const BRIDGE = 8;
 
 export type ShortcutName = "pushToTalk";
 
@@ -45,7 +45,17 @@ export interface StoopBridge {
   // while it is, and not at all while it sits idle; the page tells its
   // server, which holds back pushes to the person's other devices.
   onSystemActive(handler: () => void): () => void;
+  // Bridge 8. The mode chosen in the screen picker for the share it just
+  // answered: the page asks after getDisplayMedia resolves and tunes the
+  // share to it. "detail" where no picker was shown.
+  screenShareMode(): Promise<ShareMode>;
 }
+
+// What a screen share is tuned for, chosen in the picker. Detail is text
+// and documents, at high resolution and 15 fps; motion is games
+// and video, at 1080p and 30 fps. The page applies both; the capture is
+// the same either way.
+export type ShareMode = "detail" | "motion";
 
 export type VoiceKind =
   | "joining"
@@ -132,6 +142,7 @@ export const IPC = {
   stoopNotifications: "stoop:notifications",
   stoopVoiceCues: "stoop:voice-cues",
   stoopSystemActive: "stoop:system-active",
+  screenShareMode: "stoop:screen-share-mode",
   probe: "shell:probe",
   addServer: "shell:add-server",
   removeServer: "shell:remove-server",

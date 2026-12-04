@@ -10,7 +10,13 @@ import {
   shell,
   systemPreferences,
 } from "electron";
-import { IPC, type Palette, type PickerSource } from "../shared/bridge";
+import {
+  IPC,
+  type Palette,
+  type PickerSource,
+  type ShareMode,
+} from "../shared/bridge";
+import { shareMode } from "./settings";
 
 // getDisplayMedia in a page fails until the main process answers it;
 // there is no built-in picker, so the shell opens one of its own:
@@ -25,6 +31,11 @@ import { IPC, type Palette, type PickerSource } from "../shared/bridge";
 // On a Wayland desktop the portal has already asked the person what to
 // share by the time getSources answers, so its single answer is used
 // as is rather than asking twice.
+//
+// The picker also asks what the share is for, detail or motion, starting
+// on the mode last chosen. The page tunes the share to it, asking after
+// getDisplayMedia resolves (window.stoop.screenShareMode), so the mode is
+// recorded before the share is handed over.
 
 const shellPreload = join(__dirname, "../preload/shell.js");
 
@@ -66,11 +77,27 @@ function deny(callback: (streams: Streams) => void) {
   (callback as (streams: Streams | null) => void)(null);
 }
 
+// The mode of the latest answered share, on any server: the page that
+// asks does so as soon as its own share resolves.
+let latest: ShareMode = "detail";
+
+// What window.stoop.screenShareMode answers: detail before any share.
+export function screenShareMode(): ShareMode {
+  return latest;
+}
+
+// The mode the picker starts on, and where the one chosen is kept.
+export interface ShareModes {
+  last(): ShareMode;
+  remember(mode: ShareMode): void;
+}
+
 // parent is the window the picker should sit over.
 export function answerScreenShare(
   session: Session,
   parent: () => BrowserWindow | null,
   palette: () => Palette,
+  shareModes: ShareModes,
 ) {
   session.setDisplayMediaRequestHandler((_request, callback) => {
     if (screenRefused()) {
@@ -78,8 +105,12 @@ export function answerScreenShare(
       void explainRefusal(parent());
       return;
     }
-    void pick(parent(), palette())
-      .then((chosen) => (chosen ? callback(chosen) : deny(callback)))
+    void pick(parent(), palette(), shareModes)
+      .then((chosen) => {
+        if (!chosen) return deny(callback);
+        latest = chosen.mode;
+        callback(chosen.streams);
+      })
       .catch(() => deny(callback));
   });
 }
@@ -87,7 +118,8 @@ export function answerScreenShare(
 async function pick(
   parent: BrowserWindow | null,
   palette: Palette,
-): Promise<Streams | null> {
+  shareModes: ShareModes,
+): Promise<{ streams: Streams; mode: ShareMode } | null> {
   const sources = await desktopCapturer.getSources({
     types: ["screen", "window"],
     thumbnailSize: { width: 320, height: 200 },
@@ -95,11 +127,14 @@ async function pick(
   });
   if (sources.length === 0) return null;
   const wayland = process.platform === "linux" && !!process.env.WAYLAND_DISPLAY;
-  if (wayland) return streams(sources[0], false);
-  const choice = await ask(parent, sources, palette);
+  if (wayland) return { streams: streams(sources[0], false), mode: "detail" };
+  const choice = await ask(parent, sources, palette, shareModes.last());
   if (!choice) return null;
   const source = sources.find((s) => s.id === choice.id);
-  return source ? streams(source, choice.audio) : null;
+  if (!source) return null;
+  const mode = shareMode(choice.mode);
+  shareModes.remember(mode);
+  return { streams: streams(source, choice.audio), mode };
 }
 
 // Where a screen's own audio can be captured alongside it. Not Linux:
@@ -115,6 +150,7 @@ function streams(video: DesktopCapturerSource, audio: boolean): Streams {
 interface Choice {
   id: string;
   audio: boolean;
+  mode: ShareMode;
 }
 
 // Opens the picker window and resolves with what was chosen, or null
@@ -123,6 +159,7 @@ function ask(
   parent: BrowserWindow | null,
   sources: DesktopCapturerSource[],
   palette: Palette,
+  mode: ShareMode,
 ): Promise<Choice | null> {
   return new Promise((resolve) => {
     const win = new BrowserWindow({
@@ -168,6 +205,7 @@ function ask(
       win.webContents.send(IPC.pickerSources, {
         sources: list,
         audio: systemAudio,
+        mode,
       });
       win.show();
     });
