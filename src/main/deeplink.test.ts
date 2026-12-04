@@ -174,8 +174,12 @@ describe("linkToServer", () => {
       "/files/0190f3a2",
       "/auth/oidc/acme/start",
       "/hooks/abc",
+      "/livekit/rtc",
       "/version",
       "/ws",
+      "/healthz",
+      "/ready",
+      "/metrics",
     ])
       expect(linkToServer(other + path, servers, server)).toBeNull();
     // A page whose name only starts the same way is still a page.

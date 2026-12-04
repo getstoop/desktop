@@ -310,8 +310,13 @@ export class MainWindow {
           this.servers.map((s) => s.url),
           server.url,
         );
-        if (link) this.openDeepLink(link);
-        return link !== null;
+        if (!link) return false;
+        // Opening it reloads that server's page, which would end a call
+        // the person is in there. The browser takes the link instead.
+        const target = this.servers.find((s) => s.url === link.server);
+        if (target && this.slots.get(target.id)?.voice) return false;
+        this.openDeepLink(link);
+        return true;
       },
     });
     this.slots.set(server.id, slot);
