@@ -62,8 +62,8 @@ branch it runs and warns when `origin/main` has commits this checkout
 lacks.
 
 Type a server address on the first page and press Continue: the app
-checks it and shows what answered (the server's icon, name and
-description), and Add adds it. Servers are kept in `servers.json` under the app's data
+checks it and shows what answered at the left of the page (the server's
+icon, name and description), and Add adds it. Servers are kept in `servers.json` under the app's data
 directory, each in its own session partition, and switched from the menu
 in the title strip or with ⌘1 to ⌘9. What a server calls itself (its
 name, icon and description) is saved with it and read again whenever the
