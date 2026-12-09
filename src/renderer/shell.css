@@ -345,6 +345,34 @@ input[aria-invalid="true"] {
   opacity: 0.6;
   cursor: default;
 }
+/* A small window zoomed in has no room for two panes: the nameplate
+   goes above the panel, as the web app's front door does on a phone. */
+@media (max-width: 640px) {
+  .door {
+    flex-direction: column;
+  }
+  .door-plate {
+    flex: none;
+    padding: 24px;
+  }
+  .door-plate-body,
+  .door-foot {
+    max-width: 360px;
+  }
+  .door-id {
+    gap: 16px;
+  }
+  .door-foot:empty {
+    display: none;
+  }
+  .door-panel {
+    flex: 1 0 auto;
+    justify-content: flex-start;
+    padding: 24px;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+}
 .actions {
   display: flex;
   gap: 8px;
