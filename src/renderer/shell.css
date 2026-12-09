@@ -280,6 +280,16 @@ input[aria-invalid="true"] {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+/* Read out, not drawn. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .door-panel {
   flex: 0 0 440px;
   display: flex;

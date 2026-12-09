@@ -16,6 +16,11 @@ const foundDescription = document.getElementById(
   "foundDescription",
 ) as HTMLParagraphElement;
 const foundHost = document.getElementById("foundHost") as HTMLParagraphElement;
+// Says what was found to a screen reader. The nameplate itself is not
+// the live region: going back to the app's own name is not news.
+const foundStatus = document.getElementById(
+  "foundStatus",
+) as HTMLParagraphElement;
 
 // An address from a deep link arrives in the query string: filled in,
 // not submitted. The page is otherwise the one a person opens by hand;
@@ -41,6 +46,7 @@ function forget() {
   plateName.textContent = "Stoop";
   foundDescription.hidden = true;
   foundHost.textContent = "";
+  foundStatus.textContent = "";
   cancel.hidden = true;
   submit.textContent = "Continue";
 }
@@ -103,6 +109,13 @@ form.addEventListener("submit", async (event) => {
   foundDescription.textContent = probe.description;
   foundDescription.hidden = !probe.description;
   foundHost.textContent = `${probe.host} · Stoop ${probe.version}`;
+  foundStatus.textContent = [
+    `Found ${probe.name}`,
+    probe.description,
+    foundHost.textContent,
+  ]
+    .filter(Boolean)
+    .join(". ");
   cancel.hidden = false;
   clearError();
   submit.textContent = "Add";
