@@ -9,34 +9,44 @@ const error = document.getElementById("error") as HTMLParagraphElement;
 const detail = document.getElementById("detail") as HTMLParagraphElement;
 const submit = document.getElementById("submit") as HTMLButtonElement;
 const cancel = document.getElementById("cancel") as HTMLButtonElement;
-const subtitle = document.getElementById("subtitle") as HTMLParagraphElement;
-const found = document.getElementById("found") as HTMLDivElement;
+const mark = document.getElementById("mark") as HTMLImageElement;
+const plateName = document.getElementById("plateName") as HTMLHeadingElement;
 const foundTile = document.getElementById("foundTile") as HTMLSpanElement;
-const foundName = document.getElementById("foundName") as HTMLSpanElement;
 const foundDescription = document.getElementById(
   "foundDescription",
-) as HTMLSpanElement;
-const foundHost = document.getElementById("foundHost") as HTMLSpanElement;
+) as HTMLParagraphElement;
+const foundHost = document.getElementById("foundHost") as HTMLParagraphElement;
+// Says what was found to a screen reader. The nameplate itself is not
+// the live region: going back to the app's own name is not news.
+const foundStatus = document.getElementById(
+  "foundStatus",
+) as HTMLParagraphElement;
 
 // An address from a deep link arrives in the query string: filled in,
-// not submitted.
+// not submitted. The page is otherwise the one a person opens by hand;
+// where the link goes after the add is the main process's to remember.
 const invited = new URLSearchParams(location.search).get("url");
 if (invited) {
   input.value = invited;
-  subtitle.textContent = `A link asks to open ${invited}. Add it to go there: it is the address you would use in a browser, and you sign in the same way.`;
   submit.focus();
 } else {
   input.focus();
 }
 
 // Two steps: the address is checked and what answered is shown, then the
-// person adds it. The card is for the address as it was typed when it was
-// checked; changing the address takes the card away.
+// person adds it. What answered takes the nameplate at the left, where
+// the app's own name stands until then. It is for the address as it was
+// typed when it was checked; changing the address takes it away.
 let checked: string | null = null;
 
 function forget() {
   checked = null;
-  found.hidden = true;
+  mark.hidden = false;
+  foundTile.hidden = true;
+  plateName.textContent = "Stoop";
+  foundDescription.hidden = true;
+  foundHost.textContent = "";
+  foundStatus.textContent = "";
   cancel.hidden = true;
   submit.textContent = "Continue";
 }
@@ -93,11 +103,19 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   paintTile(foundTile, probe.name, probe.icon);
-  foundName.textContent = probe.name;
+  mark.hidden = true;
+  foundTile.hidden = false;
+  plateName.textContent = probe.name;
   foundDescription.textContent = probe.description;
   foundDescription.hidden = !probe.description;
   foundHost.textContent = `${probe.host} · Stoop ${probe.version}`;
-  found.hidden = false;
+  foundStatus.textContent = [
+    `Found ${probe.name}`,
+    probe.description,
+    foundHost.textContent,
+  ]
+    .filter(Boolean)
+    .join(". ");
   cancel.hidden = false;
   clearError();
   submit.textContent = "Add";
