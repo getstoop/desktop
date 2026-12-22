@@ -92,7 +92,7 @@ function start() {
   // when the person confirms.
   ipcMain.handle(
     IPC.probe,
-    async (_event, input: string): Promise<AddProbe> => {
+    async (_event, input: string): Promise<AddProbe | null> => {
       const origin = normalizeServerUrl(input);
       if (!origin || !main)
         return {
@@ -101,7 +101,7 @@ function start() {
           detail: "That is not an address.",
         };
       const probe = await main.adding.probe(origin);
-      if (!probe.ok) return probe;
+      if (!probe?.ok) return probe;
       return {
         ...probe,
         host: new URL(origin).host,
@@ -115,7 +115,7 @@ function start() {
   );
   ipcMain.handle(
     IPC.addServer,
-    async (_event, input: string): Promise<Probe> => {
+    async (_event, input: string): Promise<Probe | null> => {
       const origin = normalizeServerUrl(input);
       if (!origin || !main)
         return {
@@ -124,12 +124,15 @@ function start() {
           detail: "That is not an address.",
         };
       const probe = await main.adding.check(origin);
-      if (probe.ok) {
+      if (probe?.ok) {
         const server = await main.addServer(origin, probe);
         if (!meetsMinimum(probe.version)) main.retryServer(server.id);
       }
       return probe;
     },
+  );
+  ipcMain.on(IPC.challengeTop, (_event, height: number) =>
+    main?.placeChallenge(height),
   );
   ipcMain.on(IPC.removeServer, (_event, id: string) => main?.removeServer(id));
   ipcMain.on(IPC.retryServer, (_event, id: string) => main?.retryServer(id));

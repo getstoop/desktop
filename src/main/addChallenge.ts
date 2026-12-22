@@ -15,17 +15,17 @@ import { desktopUserAgent, serverFetch } from "./slot";
 // downloads nothing and stays on the address.
 
 // What an address being added has: a session once it has met a challenge,
-// and a way to take its view down while that is up.
+// and a way to back out of it while its view is up.
 interface Attempt {
   origin: string;
   ses?: Session;
   fetch?: Fetch;
-  giveUp?: () => void;
+  leave?: () => void;
 }
 
 export interface AddChallengeHost {
-  // Puts the view where the add page is.
-  place(view: WebContentsView): void;
+  // Puts the view where the add page is, under a line naming the host.
+  place(view: WebContentsView, host: string): void;
   // Takes it away again, and gives the page back the keyboard.
   remove(view: WebContentsView): void;
 }
@@ -39,15 +39,16 @@ export class AddChallenge {
 
   constructor(private host: AddChallengeHost) {}
 
-  // Asks an address what it is, from nothing.
-  probe(origin: string): Promise<Probe> {
+  // Asks an address what it is, from nothing. Null when the person backed
+  // out of a challenge: there is no answer, and nothing went wrong.
+  probe(origin: string): Promise<Probe | null> {
     this.drop();
     return this.check(origin);
   }
 
   // Asks again before the server is added, with the clearance of the
   // challenge that was just passed, if there was one.
-  async check(origin: string): Promise<Probe> {
+  async check(origin: string): Promise<Probe | null> {
     if (this.attempt?.origin !== origin) {
       this.drop();
       this.attempt = { origin };
@@ -56,7 +57,8 @@ export class AddChallenge {
     const probe = await probeServer(origin, attempt.fetch);
     // Dropped while the question was out: the page has been left, and
     // nothing may come up over what took its place.
-    if (!isChallenge(probe) || this.attempt !== attempt) return probe;
+    if (!isChallenge(probe)) return probe;
+    if (this.attempt !== attempt) return null;
     return this.meet(attempt, probe);
   }
 
@@ -65,18 +67,19 @@ export class AddChallenge {
     return this.attempt?.origin === origin ? this.attempt.fetch : undefined;
   }
 
-  // The add page was left, or asks about another address: the view comes
-  // down, whoever waits hears of the challenge, and what the session
-  // stored is cleared. The empty session itself lasts until the app quits.
+  // The person backed out, left the add page, or asks about another
+  // address: the view comes down, whoever waits is told, and what the
+  // session stored is cleared. The empty session itself lasts until the
+  // app quits.
   drop() {
     const attempt = this.attempt;
     this.attempt = null;
-    attempt?.giveUp?.();
+    attempt?.leave?.();
     void attempt?.ses?.clearStorageData();
   }
 
   // Shows the challenge until a check gets another answer.
-  private meet(attempt: Attempt, challenge: Challenge): Promise<Probe> {
+  private meet(attempt: Attempt, challenge: Challenge): Promise<Probe | null> {
     const { origin } = attempt;
     const ses = attempt.ses ?? throwawaySession();
     const ask = serverFetch(ses, origin);
@@ -93,16 +96,17 @@ export class AddChallenge {
     const wc = view.webContents;
     return new Promise((resolve) => {
       let over = false;
-      const end = (probe: Probe) => {
+      const end = (probe: Probe | null) => {
         if (over) return;
         over = true;
-        attempt.giveUp = undefined;
+        attempt.leave = undefined;
         this.view = null;
         resolve(probe);
         this.host.remove(view);
       };
+      attempt.leave = () => end(null);
+      // The challenge ended by itself, and was not passed.
       const giveUp = () => end(challenge);
-      attempt.giveUp = giveUp;
       let landings = 0;
       wc.on("did-navigate", async (_event, _url, status) => {
         const landing = ++landings;
@@ -139,7 +143,7 @@ export class AddChallenge {
         giveUp();
       });
       this.view = view;
-      this.host.place(view);
+      this.host.place(view, new URL(origin).host);
       // How a load ends is heard above.
       wc.loadURL(`${origin}/version`).catch(() => {});
     });

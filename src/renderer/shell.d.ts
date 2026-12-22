@@ -17,8 +17,14 @@ import type { ThemePreference } from "../shared/themes";
 declare global {
   interface Window {
     shell: {
-      probe(url: string): Promise<AddProbe>;
-      addServer(url: string): Promise<Probe>;
+      // Both answer null when the person backed out of a challenge.
+      probe(url: string): Promise<AddProbe | null>;
+      addServer(url: string): Promise<Probe | null>;
+      // A challenge from this host is up under the add page's line about
+      // it, or null once it has come down.
+      onAddChallenge(handler: (host: string | null) => void): void;
+      // How tall that line is, for the challenge to start below it.
+      challengeTop(height: number): void;
       removeServer(id: string): void;
       retryServer(id: string): void;
       openSwitcher(): void;

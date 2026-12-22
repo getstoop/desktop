@@ -111,18 +111,21 @@ export class MainWindow {
   private invited: { server: string; path: string } | null = null;
   // The add page's check of an address, and the challenge it may meet.
   readonly adding = new AddChallenge({
-    place: (view) => {
+    place: (view, host) => {
       this.switcher.hide(false);
       this.voicePanel.hide(false);
       view.setBackgroundColor(this.palette().canvas);
       this.keepZoom(view.webContents);
       this.win.contentView.addChildView(view);
+      this.challengeTop = null;
       this.layout();
+      this.page.webContents.send(IPC.addChallenge, host);
       if (this.win.isFocused()) view.webContents.focus();
     },
     remove: (view) => {
       if (!this.win.isDestroyed()) {
         this.win.contentView.removeChildView(view);
+        this.page.webContents.send(IPC.addChallenge, null);
         const panel = this.switcher.open || this.voicePanel.open;
         if (this.win.isFocused() && !panel) this.refocus();
       }
@@ -130,6 +133,9 @@ export class MainWindow {
       view.webContents?.close();
     },
   });
+  // How much of the add page its line about the challenge takes, once the
+  // page has said.
+  private challengeTop: number | null = null;
   // Which server holds voice, and the actions that reach it.
   private calls = new Calls({
     slots: () => this.slots.values(),
@@ -509,9 +515,23 @@ export class MainWindow {
     const body = { x: 0, y: STRIP_HEIGHT, width: w, height: h - STRIP_HEIGHT };
     this.page.setBounds(body);
     for (const slot of this.slots.values()) slot.view.setBounds(body);
-    this.adding.view?.setBounds(body);
+    // Below the line, and nowhere until its height is known.
+    const top = Math.min(this.challengeTop ?? body.height, body.height);
+    this.adding.view?.setBounds({
+      ...body,
+      y: body.y + top,
+      height: body.height - top,
+    });
     this.switcher.layout();
     this.voicePanel.layout();
+  }
+
+  // The add page's line about the challenge is this tall, in its own
+  // pixels, which the zoom scales.
+  placeChallenge(height: number) {
+    const zoom = this.page.webContents.getZoomFactor();
+    this.challengeTop = Math.ceil(height * zoom);
+    this.layout();
   }
 
   // ---- what is in front ----
@@ -539,7 +559,12 @@ export class MainWindow {
     this.remember();
   }
 
-  showPage(page?: string, query = "") {
+  showPage(name?: string, query = "") {
+    // From a challenge, the add page is the way back: it is still there
+    // underneath, with the address in it, and is not loaded again.
+    const back = name === "add" && this.adding.view !== null;
+    if (back) this.adding.drop();
+    const page = back ? undefined : name;
     // The add page opened any other way is not the invitation.
     if (page === "add") this.invited = null;
     if (page) this.load(this.page, page, query);

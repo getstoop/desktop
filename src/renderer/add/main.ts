@@ -1,6 +1,6 @@
-import type { AddProbe } from "../../shared/bridge";
 import { followTheme } from "../theme";
 import { paintTile } from "../tile";
+import { challengeLine, reason } from "./words";
 
 followTheme();
 
@@ -10,6 +10,7 @@ const error = document.getElementById("error") as HTMLParagraphElement;
 const detail = document.getElementById("detail") as HTMLParagraphElement;
 const submit = document.getElementById("submit") as HTMLButtonElement;
 const cancel = document.getElementById("cancel") as HTMLButtonElement;
+const challenge = document.getElementById("challenge") as HTMLParagraphElement;
 const mark = document.getElementById("mark") as HTMLImageElement;
 const plateName = document.getElementById("plateName") as HTMLHeadingElement;
 const foundTile = document.getElementById("foundTile") as HTMLSpanElement;
@@ -33,6 +34,18 @@ if (invited) {
 } else {
   input.focus();
 }
+
+// The challenge starts below the line, however many rows the line takes
+// at this width and zoom.
+function placeChallenge() {
+  if (!challenge.hidden) window.shell.challengeTop(challenge.offsetHeight);
+}
+window.shell.onAddChallenge((host) => {
+  challenge.hidden = !host;
+  challenge.textContent = host ? challengeLine(host) : "";
+  placeChallenge();
+});
+window.addEventListener("resize", placeChallenge);
 
 // Two steps: the address is checked and what answered is shown, then the
 // person adds it. What answered takes the nameplate at the left, where
@@ -58,13 +71,16 @@ function clearError() {
   detail.hidden = true;
 }
 
-function fail(kind: Extract<AddProbe, { ok: false }>["kind"], why: string) {
+// Backed out of a challenge: the address as it was typed, to try again.
+function backedOut() {
+  forget();
+  input.focus();
+}
+
+function fail(kind: Parameters<typeof reason>[0], why: string) {
   forget();
   input.setAttribute("aria-invalid", "true");
-  error.textContent =
-    kind === "unreachable"
-      ? "Could not reach that address."
-      : "That address answered, but not as a Stoop server.";
+  error.textContent = reason(kind);
   detail.textContent = why;
   error.hidden = false;
   detail.hidden = false;
@@ -86,7 +102,8 @@ form.addEventListener("submit", async (event) => {
     cancel.disabled = false;
     input.disabled = false;
     // On a yes the main process has switched to the server.
-    if (probe.ok) submit.textContent = "Add";
+    if (!probe) backedOut();
+    else if (probe.ok) submit.textContent = "Add";
     else fail(probe.kind, probe.detail);
     return;
   }
@@ -97,6 +114,10 @@ form.addEventListener("submit", async (event) => {
   // one's, whether it found a server or failed.
   if (input.value !== address) {
     forget();
+    return;
+  }
+  if (!probe) {
+    backedOut();
     return;
   }
   if (!probe.ok) {
@@ -125,10 +146,7 @@ form.addEventListener("submit", async (event) => {
   // the focus; Enter again should be the yes.
   submit.focus();
 });
-cancel.addEventListener("click", () => {
-  forget();
-  input.focus();
-});
+cancel.addEventListener("click", backedOut);
 input.addEventListener("input", () => {
   clearError();
   forget();

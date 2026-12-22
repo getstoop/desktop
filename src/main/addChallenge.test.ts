@@ -131,15 +131,11 @@ describe("AddChallenge", () => {
     expect(made.sessions[0].clearStorageData).toHaveBeenCalled();
   });
 
-  it("answers with the challenge when the page is left", async () => {
+  it("answers with nothing when the person backs out", async () => {
     const probe = adding.probe(origin);
     await shown();
     adding.drop();
-    await expect(probe).resolves.toEqual({
-      ok: false,
-      kind: "challenge",
-      detail: `Got 403 text/html from ${origin}/version`,
-    });
+    await expect(probe).resolves.toBeNull();
     expect(up).toEqual([]);
     expect(made.sessions[0].clearStorageData).toHaveBeenCalled();
   });
@@ -147,7 +143,7 @@ describe("AddChallenge", () => {
   it("puts nothing up when the page was left before the answer", async () => {
     const probe = adding.probe(origin);
     adding.drop();
-    await expect(probe).resolves.toMatchObject({ kind: "challenge" });
+    await expect(probe).resolves.toBeNull();
     expect(up).toEqual([]);
     expect(made.sessions).toHaveLength(0);
   });
@@ -166,7 +162,11 @@ describe("AddChallenge", () => {
     const { webContents } = up[0];
     (up[0] as { webContents?: EventEmitter }).webContents = undefined;
     expect(() => webContents.emit("destroyed")).toThrow("no contents");
-    await expect(probe).resolves.toMatchObject({ kind: "challenge" });
+    await expect(probe).resolves.toEqual({
+      ok: false,
+      kind: "challenge",
+      detail: `Got 403 text/html from ${origin}/version`,
+    });
     expect(failing.view).toBeNull();
     expect(() => failing.drop()).not.toThrow();
   });
