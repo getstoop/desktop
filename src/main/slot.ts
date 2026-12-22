@@ -150,15 +150,15 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
   return slot;
 }
 
-// A standard Chrome user agent with our marker appended, as the
-// contract says (docs/architecture/desktop.md). Electron's default
-// names Electron and the package, which is what identity providers
-// key on to refuse an embedded browser.
+// Electron's own user agent with the package's name taken out and our
+// marker appended (docs/architecture/desktop.md). It goes on naming
+// Electron: a host that checks its visitors, Cloudflare for one, tests
+// the page against what the user agent claims to be, and a page that
+// claims plain Chrome from inside Electron never passes.
 export function desktopUserAgent(base: string): string {
-  const chrome = base
-    .replace(/\s?Electron\/\S+/, "")
+  const own = base
     .replace(/\s?stoop-desktop\/\S+/, "")
     .replace(/\s{2,}/g, " ")
     .trim();
-  return `${chrome} Stoop-Desktop/${app.getVersion()}`;
+  return `${own} Stoop-Desktop/${app.getVersion()}`;
 }
