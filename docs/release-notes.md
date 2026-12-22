@@ -1,11 +1,11 @@
-Stoop Desktop 0.8.2 is a small fix to links. A link to a server's
-`/hooks/…` address now opens in the app like any other link to that
-server, instead of in the browser, as the server is removing incoming
-webhooks. Nothing else changes from 0.8.1.
+Stoop Desktop 0.9.0
 
-**Needs a server running Stoop 0.1.0 or newer**, unchanged. The bridge
-stays at 8. Known issues are those of 0.8.1.
+Changes since 0.8.2:
 
-Changes since 0.8.1:
-
-- Deep links: /hooks is no longer a server endpoint (b7827cc)
+- Keep Electron in the user agent (83431c2)
+- Meet a challenge in the server's own view (b921023)
+- Send the challenge's clearance with the server check (dd090d8)
+- Bring a challenge up under an app that is already open (c55c34b)
+- Pass a challenge while adding a server (5204a2b)
+- Hold the add page's challenge view to its bounds (297cc87)
+- Say on the add page that a challenge is up, and when it was not passed (23f5641)
