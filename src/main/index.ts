@@ -10,7 +10,7 @@ import { type DeepLink, linkFromArgv, parseDeepLink, SCHEME } from "./deeplink";
 import { loadIcon } from "./icons";
 import { KEY_ACCESS_SETTINGS } from "./keys";
 import { claimAsAppImage } from "./launcher";
-import { meetsMinimum, normalizeServerUrl, probeServer } from "./probe";
+import { meetsMinimum, normalizeServerUrl } from "./probe";
 import { screenShareMode } from "./screenshare";
 import type { Settings } from "./settings";
 import { markQuitting } from "./tray";
@@ -92,41 +92,47 @@ function start() {
   // when the person confirms.
   ipcMain.handle(
     IPC.probe,
-    async (_event, input: string): Promise<AddProbe> => {
+    async (_event, input: string): Promise<AddProbe | null> => {
       const origin = normalizeServerUrl(input);
-      if (!origin)
+      if (!origin || !main)
         return {
           ok: false,
           kind: "not-stoop",
           detail: "That is not an address.",
         };
-      const probe = await probeServer(origin);
-      if (!probe.ok) return probe;
+      const probe = await main.adding.probe(origin);
+      if (!probe?.ok) return probe;
       return {
         ...probe,
         host: new URL(origin).host,
-        icon: await loadIcon(origin, probe.iconFileId),
+        icon: await loadIcon(
+          origin,
+          probe.iconFileId,
+          main.adding.fetchFor(origin),
+        ),
       };
     },
   );
   ipcMain.handle(
     IPC.addServer,
-    async (_event, input: string): Promise<Probe> => {
+    async (_event, input: string): Promise<Probe | null> => {
       const origin = normalizeServerUrl(input);
-      if (!origin)
+      if (!origin || !main)
         return {
           ok: false,
           kind: "not-stoop",
           detail: "That is not an address.",
         };
-      const probe = await probeServer(origin);
-      if (probe.ok) {
-        const server = await main?.addServer(origin, probe);
-        if (server && !meetsMinimum(probe.version))
-          main?.retryServer(server.id);
+      const probe = await main.adding.check(origin);
+      if (probe?.ok) {
+        const server = await main.addServer(origin, probe);
+        if (!meetsMinimum(probe.version)) main.retryServer(server.id);
       }
       return probe;
     },
+  );
+  ipcMain.on(IPC.challengeTop, (_event, height: number) =>
+    main?.placeChallenge(height),
   );
   ipcMain.on(IPC.removeServer, (_event, id: string) => main?.removeServer(id));
   ipcMain.on(IPC.retryServer, (_event, id: string) => main?.retryServer(id));

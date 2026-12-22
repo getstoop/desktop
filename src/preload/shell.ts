@@ -8,6 +8,11 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("shell", {
   probe: (url: string) => ipcRenderer.invoke("shell:probe", url),
   addServer: (url: string) => ipcRenderer.invoke("shell:add-server", url),
+  onAddChallenge: (handler: (host: unknown) => void) => {
+    ipcRenderer.on("shell:add-challenge", (_event, host) => handler(host));
+  },
+  challengeTop: (height: number) =>
+    ipcRenderer.send("shell:challenge-top", height),
   removeServer: (id: string) => ipcRenderer.send("shell:remove-server", id),
   retryServer: (id: string) => ipcRenderer.send("shell:retry-server", id),
   openSwitcher: () => ipcRenderer.send("shell:open-switcher"),

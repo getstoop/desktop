@@ -21,6 +21,7 @@ import type {
 } from "../shared/bridge";
 import { BRIDGE, IPC } from "../shared/bridge";
 import { type ThemeId, themePreference } from "../shared/themes";
+import { AddChallenge } from "./addChallenge";
 import { Calls } from "./calls";
 import { type DeepLink, linkToServer, targetUrl } from "./deeplink";
 import { iconFor, loadIcon } from "./icons";
@@ -108,6 +109,33 @@ export class MainWindow {
   private dndTimer: ReturnType<typeof setTimeout> | undefined;
   // The server an `open` link offered to add, and the path it named.
   private invited: { server: string; path: string } | null = null;
+  // The add page's check of an address, and the challenge it may meet.
+  readonly adding = new AddChallenge({
+    place: (view, host) => {
+      this.switcher.hide(false);
+      this.voicePanel.hide(false);
+      view.setBackgroundColor(this.palette().canvas);
+      this.keepZoom(view.webContents);
+      this.win.contentView.addChildView(view);
+      this.challengeTop = null;
+      this.layout();
+      this.page.webContents.send(IPC.addChallenge, host);
+      if (this.win.isFocused()) view.webContents.focus();
+    },
+    remove: (view) => {
+      if (!this.win.isDestroyed()) {
+        this.win.contentView.removeChildView(view);
+        this.page.webContents.send(IPC.addChallenge, null);
+        const panel = this.switcher.open || this.voicePanel.open;
+        if (this.win.isFocused() && !panel) this.refocus();
+      }
+      // A page that closed itself has left the view without contents.
+      view.webContents?.close();
+    },
+  });
+  // How much of the add page its line about the challenge takes, once the
+  // page has said.
+  private challengeTop: number | null = null;
   // Which server holds voice, and the actions that reach it.
   private calls = new Calls({
     slots: () => this.slots.values(),
@@ -178,6 +206,10 @@ export class MainWindow {
     });
     this.page = this.shellView("add");
     this.keepZoom(this.page.webContents);
+    // The page view moving to anything else leaves the add page.
+    this.page.webContents.on("did-start-navigation", (details) => {
+      if (details.isMainFrame && !details.isSameDocument) this.adding.drop();
+    });
     this.win.contentView.addChildView(this.chrome);
     this.win.contentView.addChildView(this.page);
     this.win.on("resize", () => {
@@ -196,6 +228,8 @@ export class MainWindow {
       this.remember(true);
       if (hideOnClose(this.tray.settings)) {
         event.preventDefault();
+        // Nothing of an address being added runs on out of sight.
+        this.adding.drop();
         this.win.hide();
       }
     });
@@ -213,6 +247,7 @@ export class MainWindow {
       unwatchUse();
       clearTimeout(this.dndTimer);
       powerMonitor.off("resume", rearm);
+      this.adding.drop();
       this.switcher.destroy();
       this.voicePanel.destroy();
       this.tray.destroy();
@@ -480,8 +515,23 @@ export class MainWindow {
     const body = { x: 0, y: STRIP_HEIGHT, width: w, height: h - STRIP_HEIGHT };
     this.page.setBounds(body);
     for (const slot of this.slots.values()) slot.view.setBounds(body);
+    // Below the line, and nowhere until its height is known.
+    const top = Math.min(this.challengeTop ?? body.height, body.height);
+    this.adding.view?.setBounds({
+      ...body,
+      y: body.y + top,
+      height: body.height - top,
+    });
     this.switcher.layout();
     this.voicePanel.layout();
+  }
+
+  // The add page's line about the challenge is this tall, in its own
+  // pixels, which the zoom scales.
+  placeChallenge(height: number) {
+    const zoom = this.page.webContents.getZoomFactor();
+    this.challengeTop = Math.ceil(height * zoom);
+    this.layout();
   }
 
   // ---- what is in front ----
@@ -499,6 +549,7 @@ export class MainWindow {
     for (const s of this.slots.values()) s.view.setVisible(s === slot);
     this.page.setVisible(false);
     this.front = id;
+    this.adding.drop();
     this.pageName = null;
     // Chosen from the panel, a shortcut, or a menu: the panel is done
     // either way, and the server takes the keyboard itself.
@@ -508,7 +559,12 @@ export class MainWindow {
     this.remember();
   }
 
-  showPage(page?: string, query = "") {
+  showPage(name?: string, query = "") {
+    // From a challenge, the add page is the way back: it is still there
+    // underneath, with the address in it, and is not loaded again.
+    const back = name === "add" && this.adding.view !== null;
+    if (back) this.adding.drop();
+    const page = back ? undefined : name;
     // The add page opened any other way is not the invitation.
     if (page === "add") this.invited = null;
     if (page) this.load(this.page, page, query);
@@ -598,6 +654,7 @@ export class MainWindow {
   private applyZoom() {
     const level = this.tray.settings.zoom;
     this.page.webContents.setZoomLevel(level);
+    this.adding.view?.webContents.setZoomLevel(level);
     for (const slot of this.slots.values())
       slot.view.webContents.setZoomLevel(level);
   }
@@ -682,6 +739,7 @@ export class MainWindow {
     const canvas = this.palette().canvas;
     this.chrome.setBackgroundColor(canvas);
     this.page.setBackgroundColor(canvas);
+    this.adding.view?.setBackgroundColor(canvas);
     const whole = shellTheme(theme);
     for (const slot of this.slots.values()) {
       slot.view.setBackgroundColor(canvas);
@@ -903,7 +961,7 @@ export class MainWindow {
   // keystroke is lost.
   private refocus() {
     if (this.page.getVisible()) {
-      this.page.webContents.focus();
+      (this.adding.view ?? this.page).webContents.focus();
       return;
     }
     const slot = this.front ? this.slots.get(this.front) : undefined;

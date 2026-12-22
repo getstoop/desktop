@@ -204,6 +204,15 @@ input[aria-invalid="true"] {
   font-size: 16px;
   line-height: 1.5;
 }
+/* Over the add page while a challenge covers the rest of it. */
+.door-challenge {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  padding: 12px 32px;
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+}
 .door-plate {
   flex: 1 1 0;
   min-width: 0;

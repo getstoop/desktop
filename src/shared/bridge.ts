@@ -145,6 +145,8 @@ export const IPC = {
   screenShareMode: "stoop:screen-share-mode",
   probe: "shell:probe",
   addServer: "shell:add-server",
+  addChallenge: "shell:add-challenge",
+  challengeTop: "shell:challenge-top",
   removeServer: "shell:remove-server",
   retryServer: "shell:retry-server",
   windowAction: "shell:window-action",
