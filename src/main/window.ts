@@ -112,17 +112,22 @@ export class MainWindow {
   // The add page's check of an address, and the challenge it may meet.
   readonly adding = new AddChallenge({
     place: (view) => {
+      this.switcher.hide(false);
+      this.voicePanel.hide(false);
+      view.setBackgroundColor(this.palette().canvas);
       this.keepZoom(view.webContents);
       this.win.contentView.addChildView(view);
       this.layout();
-      view.webContents.focus();
+      if (this.win.isFocused()) view.webContents.focus();
     },
     remove: (view) => {
       if (!this.win.isDestroyed()) {
         this.win.contentView.removeChildView(view);
-        this.refocus();
+        const panel = this.switcher.open || this.voicePanel.open;
+        if (this.win.isFocused() && !panel) this.refocus();
       }
-      if (!view.webContents.isDestroyed()) view.webContents.close();
+      // A page that closed itself has left the view without contents.
+      view.webContents?.close();
     },
   });
   // Which server holds voice, and the actions that reach it.
@@ -624,6 +629,7 @@ export class MainWindow {
   private applyZoom() {
     const level = this.tray.settings.zoom;
     this.page.webContents.setZoomLevel(level);
+    this.adding.view?.webContents.setZoomLevel(level);
     for (const slot of this.slots.values())
       slot.view.webContents.setZoomLevel(level);
   }
@@ -708,6 +714,7 @@ export class MainWindow {
     const canvas = this.palette().canvas;
     this.chrome.setBackgroundColor(canvas);
     this.page.setBackgroundColor(canvas);
+    this.adding.view?.setBackgroundColor(canvas);
     const whole = shellTheme(theme);
     for (const slot of this.slots.values()) {
       slot.view.setBackgroundColor(canvas);

@@ -58,6 +58,7 @@ const stoop = () =>
 type View = { visible: boolean; webContents: EventEmitter };
 let up: View[];
 let adding: AddChallenge;
+const settled = () => new Promise((resolve) => setTimeout(resolve));
 const shown = () => vi.waitFor(() => expect(up).toHaveLength(1));
 
 beforeEach(() => {
@@ -98,7 +99,10 @@ describe("AddChallenge", () => {
     await vi.waitFor(() =>
       expect(made.sessions[0].fetch).toHaveBeenCalledTimes(1),
     );
+    // Past the recheck's answer, not only its question.
+    await settled();
     expect(up).toEqual([view]);
+    expect(view.visible).toBe(true);
     made.answer = stoop;
     view.webContents.emit("did-navigate", {}, `${origin}/version`, 200);
     expect(view.visible).toBe(false);
@@ -146,6 +150,56 @@ describe("AddChallenge", () => {
     await expect(probe).resolves.toMatchObject({ kind: "challenge" });
     expect(up).toEqual([]);
     expect(made.sessions).toHaveLength(0);
+  });
+
+  it("gives up when the page closes itself", async () => {
+    // The window may fail on a view whose contents are gone; whoever
+    // waits is answered all the same.
+    const failing = new AddChallenge({
+      place: (view) => up.push(view as unknown as View),
+      remove: () => {
+        throw new Error("no contents");
+      },
+    });
+    const probe = failing.probe(origin);
+    await shown();
+    const { webContents } = up[0];
+    (up[0] as { webContents?: EventEmitter }).webContents = undefined;
+    expect(() => webContents.emit("destroyed")).toThrow("no contents");
+    await expect(probe).resolves.toMatchObject({ kind: "challenge" });
+    expect(failing.view).toBeNull();
+    expect(() => failing.drop()).not.toThrow();
+  });
+
+  it("gives up when the check is refused past the challenge", async () => {
+    const probe = adding.probe(origin);
+    await shown();
+    up[0].webContents.emit("did-navigate", {}, `${origin}/version`, 200);
+    await expect(probe).resolves.toMatchObject({ kind: "challenge" });
+    expect(up).toEqual([]);
+  });
+
+  it("goes by the page the view landed on last", async () => {
+    const probe = adding.probe(origin);
+    await shown();
+    const [view] = up;
+    let late = (_res: Response) => {};
+    made.sessions[0].fetch.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        late = resolve;
+      }),
+    );
+    view.webContents.emit("did-navigate", {}, `${origin}/version`, 200);
+    await settled();
+    view.webContents.emit("did-navigate", {}, `${origin}/version`, 403);
+    await settled();
+    late(new Response("gone", { status: 502 }));
+    await settled();
+    expect(up).toEqual([view]);
+    expect(view.visible).toBe(true);
+    made.answer = stoop;
+    view.webContents.emit("did-navigate", {}, `${origin}/version`, 200);
+    await expect(probe).resolves.toMatchObject({ ok: true });
   });
 
   it("keeps the view on the address", async () => {

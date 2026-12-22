@@ -66,7 +66,8 @@ export class AddChallenge {
   }
 
   // The add page was left, or asks about another address: the view comes
-  // down, whoever waits hears of the challenge, and the session goes.
+  // down, whoever waits hears of the challenge, and what the session
+  // stored is cleared. The empty session itself lasts until the app quits.
   drop() {
     const attempt = this.attempt;
     this.attempt = null;
@@ -97,28 +98,32 @@ export class AddChallenge {
         over = true;
         attempt.giveUp = undefined;
         this.view = null;
-        this.host.remove(view);
         resolve(probe);
+        this.host.remove(view);
       };
       const giveUp = () => end(challenge);
       attempt.giveUp = giveUp;
-      const recheck = async () => {
-        const probe = await probeServer(origin, ask);
-        if (over) return;
-        if (isChallenge(probe)) view.setVisible(true);
-        else end(probe);
-      };
-      wc.on("did-navigate", (_event, _url, status) => {
+      let landings = 0;
+      wc.on("did-navigate", async (_event, _url, status) => {
+        const landing = ++landings;
         // Past the challenge is only the version as text: the add page,
         // still checking, is the better thing to look at meanwhile.
-        if (status < 400) view.setVisible(false);
-        void recheck();
+        const past = status < 400;
+        view.setVisible(!past);
+        const probe = await probeServer(origin, ask);
+        // The view has moved on since, and is asked about anew.
+        if (landing !== landings) return;
+        // Past it with the check still refused, there is nothing left in
+        // the view to pass.
+        if (past || !isChallenge(probe)) end(probe);
       });
       wc.on("did-fail-load", (_event, code, _description, _url, isMain) => {
         // -3 is a load another one replaced.
         if (isMain && code !== -3) giveUp();
       });
       wc.on("render-process-gone", giveUp);
+      // A page may close itself.
+      wc.on("destroyed", giveUp);
       ses.on("will-download", (event) => {
         event.preventDefault();
         giveUp();
