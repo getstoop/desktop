@@ -237,6 +237,57 @@ describe("probeServer", () => {
     });
   });
 
+  const page = (headers: Record<string, string> = {}) =>
+    new Response("<html>", {
+      status: 403,
+      headers: { "content-type": "text/html; charset=UTF-8", ...headers },
+    });
+
+  it("is a challenge when the answer is marked as one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(page({ "cf-mitigated": "challenge" })),
+    );
+    await expect(probeServer(origin)).resolves.toEqual({
+      ok: false,
+      kind: "challenge",
+      detail: `Got 403 text/html from ${origin}/version`,
+    });
+  });
+
+  it("is not Stoop when a 403 page is not marked as a challenge", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(page()));
+    await expect(probeServer(origin)).resolves.toMatchObject({
+      kind: "not-stoop",
+    });
+  });
+
+  it("asks everything through the fetch it is given", async () => {
+    const global = vi.fn();
+    vi.stubGlobal("fetch", global);
+    const own = version({ name: "stoop", version: "0.3.0" });
+    await expect(probeServer(origin, own)).resolves.toMatchObject({ ok: true });
+    expect(own).toHaveBeenCalledTimes(2);
+    expect(global).not.toHaveBeenCalled();
+  });
+
+  it("reads Chromium's names for the same failures", async () => {
+    const failing = (message: string) =>
+      probeServer(origin, vi.fn().mockRejectedValue(new Error(message)));
+    await expect(failing("net::ERR_CONNECTION_REFUSED")).resolves.toMatchObject(
+      {
+        kind: "unreachable",
+        detail:
+          "Connection refused. Check the address, or that the server is running.",
+      },
+    );
+    for (const code of ["NAME_NOT_RESOLVED", "INTERNET_DISCONNECTED"])
+      await expect(failing(`net::ERR_${code}`)).resolves.toMatchObject({
+        kind: "unreachable",
+        detail: "That host name does not resolve. Check the address.",
+      });
+  });
+
   it("is not Stoop when /version is missing", async () => {
     vi.stubGlobal(
       "fetch",
@@ -358,6 +409,18 @@ describe("probeIdentity", () => {
     expect(fetch.mock.calls[0][0]).toBe(
       `${origin}/stoop.instance.v1.InstanceService/GetInstanceStatus`,
     );
+  });
+
+  it("asks through the fetch it is given", async () => {
+    const global = vi.fn();
+    vi.stubGlobal("fetch", global);
+    const own = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ instanceName: "Own" })));
+    await expect(probeIdentity(origin, own)).resolves.toMatchObject({
+      name: "Own",
+    });
+    expect(global).not.toHaveBeenCalled();
   });
 
   it("is not named when the instance does not answer", async () => {

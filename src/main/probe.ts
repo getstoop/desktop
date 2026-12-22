@@ -4,6 +4,10 @@ import type { Probe } from "../shared/bridge";
 // version that publishes GET /version; a dev build passes.
 export const MIN_SERVER_VERSION = "0.1.0";
 
+// How a request is made: the global fetch, or the fetch of a server's own
+// session, which goes out as its view does (serverFetch in slot.ts).
+export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
 // Turns whatever was typed into an origin: adds https:// when no scheme
 // was given, drops any path. Returns null when it is not a URL at all.
 export function normalizeServerUrl(input: string): string | null {
@@ -22,10 +26,15 @@ export function normalizeServerUrl(input: string): string | null {
 // Asks a server what it is. GET /version says whether it is Stoop and
 // which version; the instance status gives what it calls itself: its
 // name, its description and its icon.
-export async function probeServer(origin: string): Promise<Probe> {
+export async function probeServer(
+  origin: string,
+  request: Fetch = fetch,
+): Promise<Probe> {
   let res: Response;
   try {
-    res = await fetch(`${origin}/version`, {
+    res = await request(`${origin}/version`, {
+      // A session has an HTTP cache, and only a fresh answer is a check.
+      cache: "no-store",
       signal: AbortSignal.timeout(6000),
       headers: { accept: "application/json" },
     });
@@ -36,7 +45,11 @@ export async function probeServer(origin: string): Promise<Probe> {
   if (!res.ok || !type.includes("application/json")) {
     return {
       ok: false,
-      kind: "not-stoop",
+      // Cloudflare marks its challenge page with this header.
+      kind:
+        res.headers.get("cf-mitigated") === "challenge"
+          ? "challenge"
+          : "not-stoop",
       detail: `Got ${res.status} ${type.split(";")[0] || "no content type"} from ${origin}/version`,
     };
   }
@@ -61,7 +74,7 @@ export async function probeServer(origin: string): Promise<Probe> {
     ok: true,
     version: body.version,
     bridge: typeof body.bridge === "number" ? body.bridge : 0,
-    ...(await probeIdentity(origin)),
+    ...(await probeIdentity(origin, request)),
   };
 }
 
@@ -70,13 +83,16 @@ export async function probeServer(origin: string): Promise<Probe> {
 // the question is only whether its name or icon moved (the description
 // comes along and is kept, though only the add page shows it).
 // named is false when it did not answer, which refreshIdentity ignores.
-export async function probeIdentity(origin: string): Promise<{
+export async function probeIdentity(
+  origin: string,
+  request: Fetch = fetch,
+): Promise<{
   named: boolean;
   name: string;
   description: string;
   iconFileId: string;
 }> {
-  const status = await instanceStatus(origin);
+  const status = await instanceStatus(origin, request);
   return {
     named: status !== null,
     name: status?.name || new URL(origin).host,
@@ -101,9 +117,10 @@ export const isFileId = (id: unknown): id is string =>
 // JSON leaves an empty one out, so absent reads as none.
 async function instanceStatus(
   origin: string,
+  request: Fetch,
 ): Promise<{ name: string; description: string; iconFileId: string } | null> {
   try {
-    const res = await fetch(
+    const res = await request(
       `${origin}/stoop.instance.v1.InstanceService/GetInstanceStatus`,
       {
         method: "POST",
@@ -159,11 +176,18 @@ function parse(v: string): [number, number, number] | null {
 
 function describe(err: unknown): string {
   const cause = (err as { cause?: { code?: string } })?.cause?.code;
-  if (cause === "ECONNREFUSED")
+  // Node names the failure in the cause, Chromium in the message.
+  const message = err instanceof Error ? err.message : String(err);
+  if (cause === "ECONNREFUSED" || message === "net::ERR_CONNECTION_REFUSED")
     return "Connection refused. Check the address, or that the server is running.";
-  if (cause === "ENOTFOUND")
+  // Offline, Node cannot resolve the name; Chromium says it is offline.
+  if (
+    cause === "ENOTFOUND" ||
+    message === "net::ERR_NAME_NOT_RESOLVED" ||
+    message === "net::ERR_INTERNET_DISCONNECTED"
+  )
     return "That host name does not resolve. Check the address.";
   if (err instanceof Error && err.name === "TimeoutError")
     return "No answer within six seconds.";
-  return err instanceof Error ? err.message : String(err);
+  return message;
 }

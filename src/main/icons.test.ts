@@ -118,6 +118,16 @@ describe("loadIcon", () => {
     expect(image.resized).toEqual([{ width: 96 }]);
   });
 
+  it("asks through the fetch it is given", async () => {
+    const global = vi.fn();
+    vi.stubGlobal("fetch", global);
+    const own = vi.fn().mockResolvedValue(served(png(512, 512)));
+    const { loadIcon } = await icons();
+    await expect(loadIcon(origin, id, own)).resolves.not.toBe("");
+    expect(own.mock.calls[0][1]).toMatchObject({ redirect: "error" });
+    expect(global).not.toHaveBeenCalled();
+  });
+
   it("leaves a small icon the size it is", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(served(png(64, 64))));
     const { loadIcon } = await icons();
