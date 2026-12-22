@@ -2,6 +2,7 @@ import { join } from "node:path";
 import {
   app,
   type BrowserWindow,
+  type Session,
   session,
   shell,
   WebContentsView,
@@ -24,7 +25,7 @@ const bridgePreload = join(__dirname, "../preload/bridge.js");
 export interface Slot {
   server: Server;
   view: WebContentsView;
-  // Asks the server through its own session.
+  // Asks the server, and only it, through its own session.
   fetch: Fetch;
   badge: number;
   // Whether the server's web app is loaded, or the gate page stands in.
@@ -113,7 +114,7 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
   const slot: Slot = {
     server,
     view,
-    fetch: (url, init) => ses.fetch(url, init),
+    fetch: serverFetch(ses, server.url),
     badge: 0,
     loaded: false,
     gated: false,
@@ -167,6 +168,33 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
   wc.on("focus", () => host.focused(slot));
   view.setVisible(false);
   return slot;
+}
+
+// A server's own fetch, for the shell's questions to it. The one cookie it
+// carries is the clearance a challenge passed in the view left behind.
+// That cookie is partitioned, so Chromium sends it from a page but not
+// from here, and it is added by hand.
+//
+// The sign-in cookie stays out. The server sends it again once a day to
+// keep the sign-in going, and an answer to a request that leaves cookies
+// out has its Set-Cookie dropped: asking as the person would lose it.
+export function serverFetch(
+  ses: Pick<Session, "cookies" | "fetch">,
+  origin: string,
+): Fetch {
+  return async (url, init) => {
+    if (new URL(url).origin !== origin)
+      throw new Error(`${url} is not on ${origin}`);
+    const headers = new Headers(init?.headers);
+    const clearance = await ses.cookies.get({ url, name: "cf_clearance" });
+    if (clearance.length)
+      headers.set(
+        "cookie",
+        clearance.map((c) => `${c.name}=${c.value}`).join("; "),
+      );
+    // A cookie header is only heeded when the session's own are left out.
+    return ses.fetch(url, { ...init, headers, credentials: "omit" });
+  };
 }
 
 // Electron's own user agent with the package's name taken out and our

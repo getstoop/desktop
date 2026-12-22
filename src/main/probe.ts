@@ -5,7 +5,7 @@ import type { Probe } from "../shared/bridge";
 export const MIN_SERVER_VERSION = "0.1.0";
 
 // How a request is made: the global fetch, or the fetch of a server's own
-// session, which goes out with the cookies and user agent of its view.
+// session, which goes out as its view does (serverFetch in slot.ts).
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 // Turns whatever was typed into an origin: adds https:// when no scheme
