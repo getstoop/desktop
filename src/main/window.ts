@@ -21,6 +21,7 @@ import type {
 } from "../shared/bridge";
 import { BRIDGE, IPC } from "../shared/bridge";
 import { type ThemeId, themePreference } from "../shared/themes";
+import { AddChallenge } from "./addChallenge";
 import { Calls } from "./calls";
 import { type DeepLink, linkToServer, targetUrl } from "./deeplink";
 import { iconFor, loadIcon } from "./icons";
@@ -108,6 +109,22 @@ export class MainWindow {
   private dndTimer: ReturnType<typeof setTimeout> | undefined;
   // The server an `open` link offered to add, and the path it named.
   private invited: { server: string; path: string } | null = null;
+  // The add page's check of an address, and the challenge it may meet.
+  readonly adding = new AddChallenge({
+    place: (view) => {
+      this.keepZoom(view.webContents);
+      this.win.contentView.addChildView(view);
+      this.layout();
+      view.webContents.focus();
+    },
+    remove: (view) => {
+      if (!this.win.isDestroyed()) {
+        this.win.contentView.removeChildView(view);
+        this.refocus();
+      }
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+    },
+  });
   // Which server holds voice, and the actions that reach it.
   private calls = new Calls({
     slots: () => this.slots.values(),
@@ -178,6 +195,10 @@ export class MainWindow {
     });
     this.page = this.shellView("add");
     this.keepZoom(this.page.webContents);
+    // The page view moving to anything else leaves the add page.
+    this.page.webContents.on("did-start-navigation", (details) => {
+      if (details.isMainFrame && !details.isSameDocument) this.adding.drop();
+    });
     this.win.contentView.addChildView(this.chrome);
     this.win.contentView.addChildView(this.page);
     this.win.on("resize", () => {
@@ -196,6 +217,8 @@ export class MainWindow {
       this.remember(true);
       if (hideOnClose(this.tray.settings)) {
         event.preventDefault();
+        // Nothing of an address being added runs on out of sight.
+        this.adding.drop();
         this.win.hide();
       }
     });
@@ -213,6 +236,7 @@ export class MainWindow {
       unwatchUse();
       clearTimeout(this.dndTimer);
       powerMonitor.off("resume", rearm);
+      this.adding.drop();
       this.switcher.destroy();
       this.voicePanel.destroy();
       this.tray.destroy();
@@ -480,6 +504,7 @@ export class MainWindow {
     const body = { x: 0, y: STRIP_HEIGHT, width: w, height: h - STRIP_HEIGHT };
     this.page.setBounds(body);
     for (const slot of this.slots.values()) slot.view.setBounds(body);
+    this.adding.view?.setBounds(body);
     this.switcher.layout();
     this.voicePanel.layout();
   }
@@ -499,6 +524,7 @@ export class MainWindow {
     for (const s of this.slots.values()) s.view.setVisible(s === slot);
     this.page.setVisible(false);
     this.front = id;
+    this.adding.drop();
     this.pageName = null;
     // Chosen from the panel, a shortcut, or a menu: the panel is done
     // either way, and the server takes the keyboard itself.
@@ -903,7 +929,7 @@ export class MainWindow {
   // keystroke is lost.
   private refocus() {
     if (this.page.getVisible()) {
-      this.page.webContents.focus();
+      (this.adding.view ?? this.page).webContents.focus();
       return;
     }
     const slot = this.front ? this.slots.get(this.front) : undefined;

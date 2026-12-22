@@ -1,0 +1,156 @@
+import { randomUUID } from "node:crypto";
+import { type Session, session, WebContentsView } from "electron";
+import type { Probe } from "../shared/bridge";
+import { type Fetch, probeServer } from "./probe";
+import { desktopUserAgent, serverFetch } from "./slot";
+
+// The add page's check of an address, which may meet a challenge. A server
+// in the list meets one in its own view (checkAndLoad); an address being
+// added has no view yet, so it gets a throwaway one, in a throwaway
+// session, where the add page is. The add page waits on the same answer
+// all the while: to it, the check only takes longer.
+//
+// The view shows whatever the address serves, before anything has said it
+// is Stoop. So it has no preload, may ask for nothing, opens nothing,
+// downloads nothing and stays on the address.
+
+// What an address being added has: a session once it has met a challenge,
+// and a way to take its view down while that is up.
+interface Attempt {
+  origin: string;
+  ses?: Session;
+  fetch?: Fetch;
+  giveUp?: () => void;
+}
+
+export interface AddChallengeHost {
+  // Puts the view where the add page is.
+  place(view: WebContentsView): void;
+  // Takes it away again, and gives the page back the keyboard.
+  remove(view: WebContentsView): void;
+}
+
+type Challenge = Extract<Probe, { ok: false }>;
+
+export class AddChallenge {
+  private attempt: Attempt | null = null;
+  // The challenge's view while it is up, for the window to lay out.
+  view: WebContentsView | null = null;
+
+  constructor(private host: AddChallengeHost) {}
+
+  // Asks an address what it is, from nothing.
+  probe(origin: string): Promise<Probe> {
+    this.drop();
+    return this.check(origin);
+  }
+
+  // Asks again before the server is added, with the clearance of the
+  // challenge that was just passed, if there was one.
+  async check(origin: string): Promise<Probe> {
+    if (this.attempt?.origin !== origin) {
+      this.drop();
+      this.attempt = { origin };
+    }
+    const attempt = this.attempt as Attempt;
+    const probe = await probeServer(origin, attempt.fetch);
+    // Dropped while the question was out: the page has been left, and
+    // nothing may come up over what took its place.
+    if (!isChallenge(probe) || this.attempt !== attempt) return probe;
+    return this.meet(attempt, probe);
+  }
+
+  // The fetch the last answer came through, for the icon it named.
+  fetchFor(origin: string): Fetch | undefined {
+    return this.attempt?.origin === origin ? this.attempt.fetch : undefined;
+  }
+
+  // The add page was left, or asks about another address: the view comes
+  // down, whoever waits hears of the challenge, and the session goes.
+  drop() {
+    const attempt = this.attempt;
+    this.attempt = null;
+    attempt?.giveUp?.();
+    void attempt?.ses?.clearStorageData();
+  }
+
+  // Shows the challenge until a check gets another answer.
+  private meet(attempt: Attempt, challenge: Challenge): Promise<Probe> {
+    const { origin } = attempt;
+    const ses = attempt.ses ?? throwawaySession();
+    const ask = serverFetch(ses, origin);
+    attempt.ses = ses;
+    attempt.fetch = ask;
+    const view = new WebContentsView({
+      webPreferences: {
+        session: ses,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    const wc = view.webContents;
+    return new Promise((resolve) => {
+      let over = false;
+      const end = (probe: Probe) => {
+        if (over) return;
+        over = true;
+        attempt.giveUp = undefined;
+        this.view = null;
+        this.host.remove(view);
+        resolve(probe);
+      };
+      const giveUp = () => end(challenge);
+      attempt.giveUp = giveUp;
+      const recheck = async () => {
+        const probe = await probeServer(origin, ask);
+        if (over) return;
+        if (isChallenge(probe)) view.setVisible(true);
+        else end(probe);
+      };
+      wc.on("did-navigate", (_event, _url, status) => {
+        // Past the challenge is only the version as text: the add page,
+        // still checking, is the better thing to look at meanwhile.
+        if (status < 400) view.setVisible(false);
+        void recheck();
+      });
+      wc.on("did-fail-load", (_event, code, _description, _url, isMain) => {
+        // -3 is a load another one replaced.
+        if (isMain && code !== -3) giveUp();
+      });
+      wc.on("render-process-gone", giveUp);
+      ses.on("will-download", (event) => {
+        event.preventDefault();
+        giveUp();
+      });
+      wc.setWindowOpenHandler(() => ({ action: "deny" }));
+      wc.on("will-navigate", (event, next) => {
+        if (new URL(next).origin !== origin) event.preventDefault();
+      });
+      wc.on("will-redirect", (event) => {
+        if (!event.isMainFrame || new URL(event.url).origin === origin) return;
+        // Stopped here the view would have nothing to show.
+        event.preventDefault();
+        giveUp();
+      });
+      this.view = view;
+      this.host.place(view);
+      // How a load ends is heard above.
+      wc.loadURL(`${origin}/version`).catch(() => {});
+    });
+  }
+}
+
+function isChallenge(probe: Probe): probe is Challenge {
+  return !probe.ok && probe.kind === "challenge";
+}
+
+// In memory only, and never the same one twice. It names itself as a
+// server's own session does, so the check and the view look alike.
+function throwawaySession(): Session {
+  const ses = session.fromPartition(`add-${randomUUID()}`);
+  ses.setUserAgent(desktopUserAgent(ses.getUserAgent()));
+  ses.setPermissionRequestHandler((_wc, _permission, answer) => answer(false));
+  ses.setPermissionCheckHandler(() => false);
+  return ses;
+}

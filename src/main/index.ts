@@ -10,7 +10,7 @@ import { type DeepLink, linkFromArgv, parseDeepLink, SCHEME } from "./deeplink";
 import { loadIcon } from "./icons";
 import { KEY_ACCESS_SETTINGS } from "./keys";
 import { claimAsAppImage } from "./launcher";
-import { meetsMinimum, normalizeServerUrl, probeServer } from "./probe";
+import { meetsMinimum, normalizeServerUrl } from "./probe";
 import { screenShareMode } from "./screenshare";
 import type { Settings } from "./settings";
 import { markQuitting } from "./tray";
@@ -94,18 +94,22 @@ function start() {
     IPC.probe,
     async (_event, input: string): Promise<AddProbe> => {
       const origin = normalizeServerUrl(input);
-      if (!origin)
+      if (!origin || !main)
         return {
           ok: false,
           kind: "not-stoop",
           detail: "That is not an address.",
         };
-      const probe = await probeServer(origin);
+      const probe = await main.adding.probe(origin);
       if (!probe.ok) return probe;
       return {
         ...probe,
         host: new URL(origin).host,
-        icon: await loadIcon(origin, probe.iconFileId),
+        icon: await loadIcon(
+          origin,
+          probe.iconFileId,
+          main.adding.fetchFor(origin),
+        ),
       };
     },
   );
@@ -113,17 +117,16 @@ function start() {
     IPC.addServer,
     async (_event, input: string): Promise<Probe> => {
       const origin = normalizeServerUrl(input);
-      if (!origin)
+      if (!origin || !main)
         return {
           ok: false,
           kind: "not-stoop",
           detail: "That is not an address.",
         };
-      const probe = await probeServer(origin);
+      const probe = await main.adding.check(origin);
       if (probe.ok) {
-        const server = await main?.addServer(origin, probe);
-        if (server && !meetsMinimum(probe.version))
-          main?.retryServer(server.id);
+        const server = await main.addServer(origin, probe);
+        if (!meetsMinimum(probe.version)) main.retryServer(server.id);
       }
       return probe;
     },
