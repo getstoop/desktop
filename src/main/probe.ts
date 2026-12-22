@@ -180,7 +180,12 @@ function describe(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
   if (cause === "ECONNREFUSED" || message === "net::ERR_CONNECTION_REFUSED")
     return "Connection refused. Check the address, or that the server is running.";
-  if (cause === "ENOTFOUND" || message === "net::ERR_NAME_NOT_RESOLVED")
+  // Offline, Node cannot resolve the name; Chromium says it is offline.
+  if (
+    cause === "ENOTFOUND" ||
+    message === "net::ERR_NAME_NOT_RESOLVED" ||
+    message === "net::ERR_INTERNET_DISCONNECTED"
+  )
     return "That host name does not resolve. Check the address.";
   if (err instanceof Error && err.name === "TimeoutError")
     return "No answer within six seconds.";

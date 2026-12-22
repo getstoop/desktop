@@ -31,12 +31,19 @@ export interface Slot {
   // Whether the server's web app is loaded, or the gate page stands in.
   loaded: boolean;
   gated: boolean;
-  // Its last check met a challenge, which the person or the page itself
-  // passes in the view: asked again each time the view lands on a page.
-  challenged: boolean;
+  // Its last check met a challenge, which only a page can pass, so it is
+  // checked again each time the view lands on one. "met": the view has had
+  // its one load to show it, and is not loaded again for it. "held": that
+  // load is owed, and waits for a call on the page to end or for a load
+  // already on its way.
+  challenge: "none" | "held" | "met";
+  // A load is on its way to the view.
+  loading: boolean;
   // The page the view last landed on came back fine, rather than as a
   // challenge or an error standing in for the web app.
   landed: boolean;
+  // Counts the checks asked, so only the latest one's answer is used.
+  checks: number;
   probedAt: number;
   // When it was last asked what it calls itself, by a check or by the
   // switcher opening.
@@ -118,8 +125,10 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
     badge: 0,
     loaded: false,
     gated: false,
-    challenged: false,
+    challenge: "none",
+    loading: false,
     landed: false,
+    checks: 0,
     probedAt: 0,
     identityAt: 0,
     newer: false,
@@ -129,10 +138,17 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
   };
   const wc = view.webContents;
   wc.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) host.left(slot);
+    if (!details.isMainFrame || details.isSameDocument) return;
+    slot.loading = true;
+    host.left(slot);
+  });
+  // A download or a refused link starts like any load and lands nowhere.
+  wc.on("did-stop-loading", () => {
+    slot.loading = false;
   });
   // Main frame only, and never a move within the page.
   wc.on("did-navigate", (_event, _url, status) => {
+    slot.loading = false;
     slot.landed = status < 400;
     host.navigated(slot);
   });

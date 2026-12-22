@@ -281,10 +281,11 @@ describe("probeServer", () => {
           "Connection refused. Check the address, or that the server is running.",
       },
     );
-    await expect(failing("net::ERR_NAME_NOT_RESOLVED")).resolves.toMatchObject({
-      kind: "unreachable",
-      detail: "That host name does not resolve. Check the address.",
-    });
+    for (const code of ["NAME_NOT_RESOLVED", "INTERNET_DISCONNECTED"])
+      await expect(failing(`net::ERR_${code}`)).resolves.toMatchObject({
+        kind: "unreachable",
+        detail: "That host name does not resolve. Check the address.",
+      });
   });
 
   it("is not Stoop when /version is missing", async () => {
