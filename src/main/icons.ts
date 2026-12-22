@@ -1,11 +1,12 @@
 import { nativeImage } from "electron";
-import { isFileId } from "./probe";
+import { type Fetch, isFileId } from "./probe";
 
 // Server icons, as the app's own pages draw them.
 //
 // Main fetches an icon the way it probes the server (the same fetch, from
-// the same origin, with no session), checks it is the PNG the server says
-// it is, and hands the pages a small copy as a data URL. No page of the
+// the same origin: through the server's own session once it is in the
+// list), checks it is the PNG the server says it is, and hands the pages a
+// small copy as a data URL. No page of the
 // app ever loads anything from a server, so no content-security policy
 // names one, and what reaches a page is an image this process encoded.
 //
@@ -44,14 +45,18 @@ export function iconFor(origin: string, fileId: string): string {
 
 // Loads the icon unless it is already here. Resolves to the data URL, or
 // to empty when there is no icon or it could not be had.
-export function loadIcon(origin: string, fileId: string): Promise<string> {
+export function loadIcon(
+  origin: string,
+  fileId: string,
+  request: Fetch = fetch,
+): Promise<string> {
   const url = iconUrl(origin, fileId);
   if (!url) return Promise.resolve("");
   const have = drawn.get(url);
   if (have) return Promise.resolve(have);
   let pending = loading.get(url);
   if (!pending) {
-    pending = download(url).then((icon) => {
+    pending = download(url, request).then((icon) => {
       loading.delete(url);
       if (icon) drawn.set(url, icon);
       return icon;
@@ -61,10 +66,10 @@ export function loadIcon(origin: string, fileId: string): Promise<string> {
   return pending;
 }
 
-async function download(url: string): Promise<string> {
+async function download(url: string, request: Fetch): Promise<string> {
   const stop = new AbortController();
   try {
-    const res = await fetch(url, {
+    const res = await request(url, {
       signal: AbortSignal.any([AbortSignal.timeout(6000), stop.signal]),
       // The icon is on the server or it is nowhere: a redirect could
       // name any address at all.

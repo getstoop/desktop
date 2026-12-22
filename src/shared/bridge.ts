@@ -337,7 +337,13 @@ export type Probe =
       // The icon is GET /files/<id> on the server; empty when it has none.
       iconFileId: string;
     }
-  | { ok: false; kind: "unreachable" | "not-stoop"; detail: string };
+  | {
+      ok: false;
+      // "challenge" is a check of the visitor put up in front of the
+      // server, which only a page can pass.
+      kind: "unreachable" | "not-stoop" | "challenge";
+      detail: string;
+    };
 
 // What the add page is told about an address: the probe and, for a server
 // that was found, what its card draws. The icon is a data URL made by

@@ -1,3 +1,4 @@
+import type { AddProbe } from "../../shared/bridge";
 import { followTheme } from "../theme";
 import { paintTile } from "../tile";
 
@@ -57,7 +58,7 @@ function clearError() {
   detail.hidden = true;
 }
 
-function fail(kind: "unreachable" | "not-stoop", why: string) {
+function fail(kind: Extract<AddProbe, { ok: false }>["kind"], why: string) {
   forget();
   input.setAttribute("aria-invalid", "true");
   error.textContent =

@@ -299,6 +299,9 @@ export class MainWindow {
       },
       bannersAllowed: () => this.bannersAllowed(),
       left: (slot) => this.calls.drop(slot),
+      navigated: (slot) => {
+        if (slot.challenged) void this.checkAndLoad(server);
+      },
       failed: (slot, detail) => {
         slot.loaded = false;
         this.gate(server, "unreachable", detail);
@@ -342,8 +345,15 @@ export class MainWindow {
     // cannot write over what this one brings back.
     const asked = Date.now();
     slot.identityAt = asked;
-    const probe = await probeServer(server.url);
+    const probe = await probeServer(server.url, slot.fetch);
     slot.probedAt = Date.now();
+    if (!probe.ok && probe.kind === "challenge") {
+      // Only a page can pass it, so the server's own view is put up to
+      // meet it, and the check is made again once the view moves on.
+      slot.challenged = true;
+      this.open(slot);
+      return;
+    }
     if (!probe.ok) {
       this.gate(server, probe.kind, probe.detail);
       return;
@@ -362,9 +372,17 @@ export class MainWindow {
       this.rebuildAppMenu();
       this.tray.refresh();
     }
-    void this.fetchIcon(server);
+    void this.fetchIcon(slot);
     slot.newer = probe.bridge > BRIDGE;
     slot.version = probe.version;
+    slot.challenged = false;
+    this.open(slot);
+  }
+
+  // Puts the server's view up in place of its gate page, loading it only
+  // when it has nothing loaded or a deep link is waiting.
+  private open(slot: Slot) {
+    const { server } = slot;
     const wasGated = slot.gated;
     slot.gated = false;
     // A deep link waiting on this slot replaces the server's root.
@@ -385,10 +403,10 @@ export class MainWindow {
 
   // Has the server's icon ready for the pages that draw it, then has them
   // drawn again. Only ever asked of a server that has just answered.
-  private async fetchIcon(server: Server) {
-    const { url, iconFileId } = server;
+  private async fetchIcon(slot: Slot) {
+    const { url, iconFileId } = slot.server;
     if (!iconFileId || iconFor(url, iconFileId)) return;
-    const icon = await loadIcon(url, iconFileId);
+    const icon = await loadIcon(url, iconFileId, slot.fetch);
     if (icon && !this.win.isDestroyed()) this.pushChrome();
   }
 
@@ -400,6 +418,10 @@ export class MainWindow {
     const slot = this.slots.get(server.id);
     if (!slot) return;
     slot.gated = true;
+    slot.challenged = false;
+    // A challenge or an error page is not worth coming back to: the web
+    // app is loaded afresh when the server recovers.
+    if (!slot.landed) slot.loaded = false;
     slot.gate = { kind, detail };
     if (this.front === server.id && !this.onOwnPage()) this.showGate(slot);
     // A server behind the front one going quiet changes its row too.
@@ -798,7 +820,7 @@ export class MainWindow {
 
   private async refreshIdentity(slot: Slot, asked: number) {
     const { server } = slot;
-    const found = await probeIdentity(server.url);
+    const found = await probeIdentity(server.url, slot.fetch);
     // Removed while the question was out, or asked again since: the
     // later answer is the one that counts.
     if (this.win.isDestroyed() || !this.servers.includes(server)) return;
@@ -807,7 +829,7 @@ export class MainWindow {
     // After the identity, so a new icon id is the one fetched. Every
     // time, so an icon that failed to load before gets another try; it
     // does nothing when the icon is already here or there is none.
-    void this.fetchIcon(server);
+    void this.fetchIcon(slot);
     if (!changed) return;
     saveServers(this.servers);
     this.rebuildAppMenu();

@@ -10,6 +10,7 @@ import type { Palette, ShareMode, VoiceReport } from "../shared/bridge";
 import { IPC } from "../shared/bridge";
 import type { ThemeId } from "../shared/themes";
 import { attachContextMenu } from "./contextMenu";
+import type { Fetch } from "./probe";
 import { answerScreenShare } from "./screenshare";
 import { partitionFor, type Server } from "./servers";
 import type { Settings } from "./settings";
@@ -23,10 +24,18 @@ const bridgePreload = join(__dirname, "../preload/bridge.js");
 export interface Slot {
   server: Server;
   view: WebContentsView;
+  // Asks the server through its own session.
+  fetch: Fetch;
   badge: number;
   // Whether the server's web app is loaded, or the gate page stands in.
   loaded: boolean;
   gated: boolean;
+  // Its last check met a challenge, which the person or the page itself
+  // passes in the view: asked again each time the view lands on a page.
+  challenged: boolean;
+  // The page the view last landed on came back fine, rather than as a
+  // challenge or an error standing in for the web app.
+  landed: boolean;
   probedAt: number;
   // When it was last asked what it calls itself, by a check or by the
   // switcher opening.
@@ -56,6 +65,8 @@ export interface SlotHost {
   bannersAllowed(): boolean;
   // The page reloaded, navigated away or crashed.
   left(slot: Slot): void;
+  // The main frame landed on a page, whatever its status.
+  navigated(slot: Slot): void;
   // The main frame failed to load.
   failed(slot: Slot, detail: string): void;
   // The page took the focus.
@@ -102,9 +113,12 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
   const slot: Slot = {
     server,
     view,
+    fetch: (url, init) => ses.fetch(url, init),
     badge: 0,
     loaded: false,
     gated: false,
+    challenged: false,
+    landed: false,
     probedAt: 0,
     identityAt: 0,
     newer: false,
@@ -115,6 +129,11 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
   const wc = view.webContents;
   wc.on("did-start-navigation", (details) => {
     if (details.isMainFrame && !details.isSameDocument) host.left(slot);
+  });
+  // Main frame only, and never a move within the page.
+  wc.on("did-navigate", (_event, _url, status) => {
+    slot.landed = status < 400;
+    host.navigated(slot);
   });
   wc.on("render-process-gone", () => host.left(slot));
   attachContextMenu(wc, host.win);
