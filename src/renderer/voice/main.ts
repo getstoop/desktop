@@ -4,6 +4,11 @@ import { ALERT, ARROW, CAMERA, MIC, SCREEN, SLASH, svg } from "../voiceIcons";
 
 followTheme();
 
+// Elsewhere the window's own buttons (3 × 46px) and a gap stand between
+// the gear and the edge too.
+if (!navigator.platform.startsWith("Mac"))
+  document.body.style.setProperty("--pill-right", "186px");
+
 const panel = document.getElementById("panel") as HTMLDivElement;
 const channel = document.getElementById("channel") as HTMLElement;
 const where = document.getElementById("where") as HTMLSpanElement;
