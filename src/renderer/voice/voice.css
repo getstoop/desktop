@@ -12,8 +12,10 @@ body.voice-overlay {
 .voice-panel {
   position: fixed;
   top: 4px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Under the strip's pill, whose right edge sits beside the gear: the
+     strip's padding, the gear and the gap on macOS, with the window
+     buttons as well elsewhere (voice/main.ts sets it). */
+  right: var(--pill-right, 48px);
   width: 280px;
   display: flex;
   flex-direction: column;

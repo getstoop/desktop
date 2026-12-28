@@ -1,17 +1,16 @@
 import { join } from "node:path";
 import { type BrowserWindow, WebContentsView } from "electron";
-import { IPC, type Palette, type SwitcherView } from "../shared/bridge";
+import { IPC, type Palette } from "../shared/bridge";
 
-// The panel the strip button opens: one more view in the window, over the
-// server in front, transparent everywhere the panel is not. A view rather
+// A panel the strip opens, such as the voice popover: one more view in the
+// window, over the server in front, transparent everywhere the panel is not. A view rather
 // than a window so it needs no display maths, keeps focus in this window,
 // and paints in the theme like every other page the shell draws.
 
 const shellPreload = join(__dirname, "../preload/shell.js");
 
-// Also the voice popover (T = ChromeVoice): the same kind of panel, fed
-// on its own channel.
-export class Switcher<T = SwitcherView> {
+// T is what the panel's page is sent to draw, on its own channel.
+export class Panel<T> {
   private view: WebContentsView | null = null;
   private loaded = false;
   private pending: T | null = null;
@@ -25,10 +24,9 @@ export class Switcher<T = SwitcherView> {
     // Where the keyboard goes when the panel closes.
     private onClose: () => void,
     // Where the panel's page hears what to draw.
-    private channel: string = IPC.switcherRows,
+    private channel: string,
   ) {}
 
-  // The strip button's left edge, so the panel lines up under it.
   show(view: T) {
     const panel = this.ensure();
     this.open = true;

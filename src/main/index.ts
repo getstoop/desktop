@@ -74,6 +74,9 @@ function start() {
   ipcMain.on(IPC.setBadge, (event, count: number) =>
     main?.setBadge(event.sender.id, count),
   );
+  ipcMain.on(IPC.setUnread, (event, unread: unknown) =>
+    main?.setUnread(event.sender.id, unread === true),
+  );
   ipcMain.on(IPC.setVoice, (event, report: unknown) =>
     main?.setVoice(event.sender.id, report),
   );
@@ -136,8 +139,6 @@ function start() {
   );
   ipcMain.on(IPC.removeServer, (_event, id: string) => main?.removeServer(id));
   ipcMain.on(IPC.retryServer, (_event, id: string) => main?.retryServer(id));
-  ipcMain.on(IPC.openSwitcher, () => main?.toggleSwitcher());
-  ipcMain.on(IPC.closeSwitcher, () => main?.closeSwitcher());
   ipcMain.on(IPC.chooseServer, (_event, id: string) => main?.show(id));
   ipcMain.handle(IPC.getTheme, () => main?.palette());
   ipcMain.handle(IPC.getSettings, () => main?.settingsView());

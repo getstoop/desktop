@@ -26,27 +26,57 @@
       }
       body.no-lights { padding-left: 12px; }
       #controls { margin-right: -12px; }
-      #server {
+      /* A plate per server: its tile, its name, and one thing about it.
+         The buttons take the pointer; the gaps between them and the
+         strip's free space stay draggable, because the strip is the
+         window's only handle. A row too long even as tiles scrolls. */
+      #plates {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        height: 100%;
+        /* Room for the last tile's count, which sits over its corner. */
+        padding-right: 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      #plates[hidden] { display: none; }
+      .plate {
         position: relative;
+        flex: 0 0 auto;
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 4px 8px;
+        height: 24px;
+        padding: 0 8px 0 4px;
         border: none;
         border-radius: 6px;
-        background: rgba(127, 127, 127, 0.18);
+        background: none;
         color: inherit;
         font: inherit;
         font-weight: 600;
         -webkit-app-region: no-drag;
         cursor: default;
       }
-      #server:hover { background: rgba(127, 127, 127, 0.3); }
-      #server[hidden] { display: none; }
-      /* The front server's icon, or its initial on the accent. The button
-         is tighter on this side so the tile sits square in its corner. */
-      #server.tiled { padding-left: 4px; }
-      #tile {
+      body:not(.pointer-gone) .plate:hover { background: rgba(127, 127, 127, 0.12); }
+      .plate.front { background: rgba(127, 127, 127, 0.18); }
+      body:not(.pointer-gone) .plate.front:hover { background: rgba(127, 127, 127, 0.3); }
+      .plate:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+      .plate .name {
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        opacity: 0.7;
+      }
+      .plate.front .name, .plate.lit .name { opacity: 1; }
+      .plate.offline .name { font-style: italic; }
+      /* Only the tile, when the row is short of room. */
+      .plate.tile { padding: 0 4px; }
+      .plate.tile .name { display: none; }
+      /* The server's icon, or its initial on the accent. */
+      .plate-tile {
         flex: 0 0 auto;
         width: 16px;
         height: 16px;
@@ -60,19 +90,66 @@
         font-size: 10px;
         font-weight: 700;
       }
-      #tile[hidden] { display: none; }
-      #tile.has-icon { background: none; }
-      #tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
-      #dot {
-        position: absolute;
-        top: 3px;
-        right: 3px;
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #e2725b;
+      .plate-tile.has-icon { background: none; }
+      .plate-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .plate.offline .plate-tile { opacity: 0.4; }
+      .plate.in-call .plate-tile {
+        box-shadow: 0 0 0 1.5px var(--canvas, #141517), 0 0 0 3px var(--ok, #58b374);
       }
-      #dot[hidden] { display: none; }
+      /* What is waiting there. The count's text is whichever of the
+         canvas and onAccent reads better on the accent. */
+      .count {
+        min-width: 16px;
+        height: 16px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: var(--accent, #e2725b);
+        color: var(--on-count, #141517);
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .unread-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.6;
+      }
+      .offline-glyph { display: inline-flex; opacity: 0.7; }
+      /* On a tile, the status sits on its corner. */
+      .plate.tile .count {
+        position: absolute;
+        top: -3px;
+        right: -4px;
+        box-shadow: 0 0 0 2px var(--canvas, #141517);
+      }
+      .plate.tile .unread-dot {
+        position: absolute;
+        top: 2px;
+        right: 1px;
+        opacity: 1;
+        background: color-mix(in srgb, currentColor 60%, var(--canvas, #141517));
+        box-shadow: 0 0 0 2px var(--canvas, #141517);
+      }
+      .plate.tile .offline-glyph {
+        position: absolute;
+        right: -3px;
+        bottom: 0;
+        border-radius: 50%;
+        background: var(--canvas, #141517);
+      }
+      /* One server: its name as the strip's title, no plates. */
+      #title {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+      }
+      #title[hidden] { display: none; }
       /* Everything that belongs at the other end of the strip. One auto
          margin, on the group: two of them would share the free space
          between them and strand the update pill in the middle. */
@@ -104,7 +181,7 @@
          background reads as a control with room around it. The window
          buttons opposite are full height because that is the platform's
          shape for them, not the app's. */
-      #gear {
+      #gear, #add {
         width: 24px;
         height: 24px;
         /* Flex, and padding zeroed: a button carries 1px 6px of its own
@@ -128,6 +205,10 @@
          window can leave :hover on whatever it was last over, and a lit
          gear means "App settings is in front", not "the mouse passed
          through here ten minutes ago". */
+      #add { -webkit-app-region: no-drag; }
+      #add[hidden] { display: none; }
+      #add:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+      body:not(.pointer-gone) #add:hover,
       body:not(.pointer-gone) #gear:hover {
         opacity: 1;
         background: rgba(127, 127, 127, 0.25);
@@ -158,17 +239,14 @@
       }
       #controls button:hover { background: rgba(127, 127, 127, 0.25); }
       #controls button.close:hover { background: #e05c5c; color: #fff; }
-      /* The live indicator: centred, the one stretch of the strip nothing
-         else claims, so it stays put whichever side the window buttons
-         are on. --ok and --danger come from the theme. */
+      /* The live indicator, beside the gear so its popover can open
+         under it at a fixed distance from the window's edge, led by the
+         calling server's tile. --ok and --danger come from the theme. */
       #voice {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        transform: translate(-50%, -50%);
+        position: relative;
         display: flex;
         align-items: center;
-        max-width: 44vw;
+        max-width: 320px;
         border-radius: 999px;
         background: rgba(127, 127, 127, 0.18);
         -webkit-app-region: no-drag;
@@ -188,7 +266,8 @@
         font: inherit;
         opacity: 0.75;
       }
-      #voice-open svg { flex: 0 0 auto; }
+      #voice-open svg, #voice-tile { flex: 0 0 auto; }
+      #voice-tile[hidden] { display: none; }
       #voice-open svg.off { opacity: 0.6; }
       #where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #voice.mic, #voice.camera { background: color-mix(in srgb, var(--ok) 20%, transparent); }
@@ -227,13 +306,13 @@
       #voice.intro { animation: voice-in 360ms cubic-bezier(0.2, 0, 0, 1); }
       #voice.intro::after { animation: voice-ping 900ms ease-out 300ms 2; }
       @keyframes voice-in {
-        from { opacity: 0; transform: translate(-50%, -160%); }
-        to { opacity: 1; transform: translate(-50%, -50%); }
+        from { opacity: 0; transform: translateY(-120%); }
+        to { opacity: 1; transform: none; }
       }
       #voice.outro { animation: voice-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards; pointer-events: none; }
       @keyframes voice-out {
-        from { opacity: 1; transform: translate(-50%, -50%); }
-        to { opacity: 0; transform: translate(-50%, -160%); }
+        from { opacity: 1; transform: none; }
+        to { opacity: 0; transform: translateY(-120%); }
       }
       @keyframes voice-ping {
         from { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent); }
@@ -245,19 +324,18 @@
     </style>
   </head>
   <body>
-    <button id="server" type="button" hidden>
-      <span id="tile" aria-hidden="true" hidden></span>
-      <span id="name"></span>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
-      <span id="dot" hidden></span>
+    <div id="plates" role="toolbar" aria-label="Servers" hidden></div>
+    <span id="title" hidden><span id="title-tile" class="plate-tile" aria-hidden="true"></span><span id="title-name"></span></span>
+    <button id="add" type="button" aria-label="Add a server" title="Add a server" hidden>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
     </button>
-    <div id="voice" hidden>
-      <button id="voice-open" type="button"><span id="voice-icons"></span><span id="where"></span></button>
-      <button id="voice-stop" type="button" hidden>Stop</button>
-    </div>
     <div id="right">
       <span id="notice" role="status" hidden></span>
       <button id="update" type="button" hidden>Update the app</button>
+      <div id="voice" hidden>
+        <button id="voice-open" type="button"><span id="voice-tile" class="plate-tile" aria-hidden="true" hidden></span><span id="voice-icons"></span><span id="where"></span></button>
+        <button id="voice-stop" type="button" hidden>Stop</button>
+      </div>
       <button id="gear" type="button" aria-pressed="false" aria-label="App settings">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.48.66.85 1.19.94H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
       </button>

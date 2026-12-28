@@ -28,6 +28,8 @@ export interface Slot {
   // Asks the server, and only it, through its own session.
   fetch: Fetch;
   badge: number;
+  // Unread messages that are not alerts, as the page last said (bridge 9).
+  unread: boolean;
   // Whether the server's web app is loaded, or the gate page stands in.
   loaded: boolean;
   gated: boolean;
@@ -46,7 +48,7 @@ export interface Slot {
   checks: number;
   probedAt: number;
   // When it was last asked what it calls itself, by a check or by the
-  // switcher opening.
+  // window coming to the front.
   identityAt: number;
   // Why the gate page stands in, for showing it again on a switch.
   gate?: { kind: string; detail: string };
@@ -123,6 +125,7 @@ export function makeSlot(server: Server, host: SlotHost): Slot {
     view,
     fetch: serverFetch(ses, server.url),
     badge: 0,
+    unread: false,
     loaded: false,
     gated: false,
     challenge: "none",

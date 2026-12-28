@@ -8,7 +8,6 @@ import type {
   Probe,
   SettingsView,
   ShareMode,
-  SwitcherView,
   UpdateState,
   VoiceAction,
 } from "../shared/bridge";
@@ -27,7 +26,6 @@ declare global {
       challengeTop(height: number): void;
       removeServer(id: string): void;
       retryServer(id: string): void;
-      openSwitcher(): void;
       updateApp(): void;
       getSettings(): Promise<SettingsView>;
       setSettings(patch: {
@@ -63,9 +61,7 @@ declare global {
       openKeyAccess(): void;
       windowAction(action: "minimize" | "maximize" | "close"): void;
       getTheme(): Promise<Palette>;
-      onSwitcherRows(handler: (view: SwitcherView) => void): void;
       chooseServer(id: string): void;
-      closeSwitcher(): void;
       onTheme(handler: (palette: Palette) => void): void;
       onChromeState(handler: (state: ChromeState) => void): void;
       voiceAction(action: "open" | "stop-screen"): void;
