@@ -14,9 +14,7 @@ import type {
   ChromeVoice,
   DndSwitch,
   Palette,
-  ServerRow,
   SettingsView,
-  SwitcherView,
   VoiceAction,
 } from "../shared/bridge";
 import { BRIDGE, IPC } from "../shared/bridge";
@@ -27,6 +25,8 @@ import { type DeepLink, linkToServer, targetUrl } from "./deeplink";
 import { iconFor, loadIcon } from "./icons";
 import { askKeyAccess, keyAccess } from "./keys";
 import { appMenu, serverMenuItems } from "./menu";
+import { Panel } from "./panel";
+import { chromePlates } from "./plates";
 import { meetsMinimum, probeIdentity, probeServer } from "./probe";
 import {
   type Identity,
@@ -37,10 +37,8 @@ import {
   saveServers,
 } from "./servers";
 import type { Settings } from "./settings";
-import { serverHint } from "./shortcuts";
 import { makeSlot, type Slot } from "./slot";
 import { loadWindowState, saveWindowState, type WindowState } from "./state";
-import { Switcher } from "./switcher";
 import { checkAfterLoad, watchSystemUse } from "./systemActive";
 import { activeTheme, onSystemTheme, paletteFor, shellTheme } from "./theme";
 import { AppTray, hideOnClose } from "./tray";
@@ -49,8 +47,8 @@ import type { Updates } from "./updates";
 import { zoomLevel } from "./zoom";
 
 // One window. The shell draws the title strip (a small view across the
-// top: traffic lights, the front server's name as a menu, a dot when
-// another server has unread) and places one view per server beneath it,
+// top: traffic lights, then a plate per server with its count, the call
+// and the gear) and places one view per server beneath it,
 // one visible at a time. The app's own pages (add a server, a server
 // that needs updating) are one more view in the same slot.
 //
@@ -75,10 +73,10 @@ const rendererFile = (page: string) =>
 // GATE_POLL_MS regardless, so the page clears as soon as it can.
 const RECHECK_MS = 5 * 60 * 1000;
 const GATE_POLL_MS = 30 * 1000;
-// How old a server's last word on its name and icon may be before
-// opening the switcher asks again. Short, so a name changed in Server
-// settings shows the next time the panel opens; long enough that a
-// panel flicked open and shut does not ask every time.
+// How old a server's last word on its name and icon may be before the
+// window coming to the front asks again. Short, so a name changed in
+// Server settings shows the next time someone comes back to the app;
+// long enough that switching away and back does not ask every time.
 const IDENTITY_MS = 5 * 1000;
 // How long the strip says what just happened out of sight.
 const NOTICE_MS = 4000;
@@ -99,9 +97,8 @@ export class MainWindow {
   readonly tray: AppTray;
   // The theme the app wears now, resolved from the preference.
   private theme: ThemeId;
-  private switcher: Switcher;
   // The live indicator's popover, over whichever server is in front.
-  private voicePanel: Switcher<ChromeVoice>;
+  private voicePanel: Panel<ChromeVoice>;
   // The strip's notice and the timer that clears it.
   private notice = "";
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -112,7 +109,6 @@ export class MainWindow {
   // The add page's check of an address, and the challenge it may meet.
   readonly adding = new AddChallenge({
     place: (view, host) => {
-      this.switcher.hide(false);
       this.voicePanel.hide(false);
       view.setBackgroundColor(this.palette().canvas);
       this.keepZoom(view.webContents);
@@ -126,8 +122,7 @@ export class MainWindow {
       if (!this.win.isDestroyed()) {
         this.win.contentView.removeChildView(view);
         this.page.webContents.send(IPC.addChallenge, null);
-        const panel = this.switcher.open || this.voicePanel.open;
-        if (this.win.isFocused() && !panel) this.refocus();
+        if (this.win.isFocused() && !this.voicePanel.open) this.refocus();
       }
       // A page that closed itself has left the view without contents.
       view.webContents?.close();
@@ -184,13 +179,7 @@ export class MainWindow {
       backgroundColor: this.palette().canvas,
       icon: windowIcon(),
     });
-    this.switcher = new Switcher(
-      this.win,
-      STRIP_HEIGHT,
-      (view) => this.load(view, "switcher"),
-      () => this.refocus(),
-    );
-    this.voicePanel = new Switcher<ChromeVoice>(
+    this.voicePanel = new Panel<ChromeVoice>(
       this.win,
       STRIP_HEIGHT,
       (view) => this.load(view, "voice"),
@@ -217,11 +206,11 @@ export class MainWindow {
       this.remember();
     });
     this.win.on("move", () => this.remember());
-    this.win.on("blur", () => {
-      this.switcher.hide(false);
-      this.voicePanel.hide(false);
+    this.win.on("blur", () => this.voicePanel.hide(false));
+    this.win.on("focus", () => {
+      this.recheck(false);
+      this.refreshIdentities();
     });
-    this.win.on("focus", () => this.recheck(false));
     const poll = setInterval(() => this.recheck(true), GATE_POLL_MS);
     this.win.on("closed", () => clearInterval(poll));
     this.win.on("close", (event) => {
@@ -248,7 +237,6 @@ export class MainWindow {
       clearTimeout(this.dndTimer);
       powerMonitor.off("resume", rearm);
       this.adding.drop();
-      this.switcher.destroy();
       this.voicePanel.destroy();
       this.tray.destroy();
     });
@@ -376,7 +364,7 @@ export class MainWindow {
   private async checkAndLoad(server: Server) {
     const slot = this.slots.get(server.id);
     if (!slot) return;
-    // Asked now, so an older question from the switcher still out
+    // Asked now, so an older question about its identity still out
     // cannot write over what this one brings back.
     const asked = Date.now();
     slot.identityAt = asked;
@@ -400,7 +388,7 @@ export class MainWindow {
     // Every answer is a chance to learn what the server calls itself now:
     // at start, when a gated server comes back, and when the window
     // returns to the front after a while (recheck).
-    // Unless the switcher has asked since: its answer is the newer one.
+    // Unless its identity was asked since: that answer is the newer one.
     if (slot.identityAt === asked && refreshIdentity(server, probe)) {
       saveServers(this.servers);
       // The menu and the tray list servers by name.
@@ -476,8 +464,8 @@ export class MainWindow {
     slot.challenge = "none";
     slot.gate = { kind, detail };
     if (this.front === server.id && !this.onOwnPage()) this.showGate(slot);
-    // A server behind the front one going quiet changes its row too.
-    else this.refreshSwitcher();
+    // A server behind the front one going quiet changes its plate.
+    else this.pushChrome();
   }
 
   // The gate page for a gated server, in front.
@@ -522,7 +510,6 @@ export class MainWindow {
       y: body.y + top,
       height: body.height - top,
     });
-    this.switcher.layout();
     this.voicePanel.layout();
   }
 
@@ -551,9 +538,8 @@ export class MainWindow {
     this.front = id;
     this.adding.drop();
     this.pageName = null;
-    // Chosen from the panel, a shortcut, or a menu: the panel is done
-    // either way, and the server takes the keyboard itself.
-    this.switcher.hide(false);
+    // Chosen from a plate, a shortcut or a menu: the server takes the
+    // keyboard itself.
     slot.view.webContents.focus();
     this.pushChrome();
     this.remember();
@@ -570,13 +556,10 @@ export class MainWindow {
     if (page) this.load(this.page, page, query);
     for (const s of this.slots.values()) s.view.setVisible(false);
     this.page.setVisible(true);
-    this.switcher.hide();
     this.voicePanel.hide(false);
     // The page takes the keyboard, as a server does when it comes
     // forward. Without this the strip keeps it, and whatever was clicked
     // to get here — the gear — stays lit as though still being pressed.
-    // Closing the switcher refocuses too, so this is only doing the work
-    // when the panel was never open.
     this.refocus();
     this.pushChrome();
   }
@@ -753,9 +736,13 @@ export class MainWindow {
     const slot = this.front ? this.slots.get(this.front) : undefined;
     const palette = this.palette();
     const state: ChromeState = {
-      name: slot?.server.name ?? (this.servers.length ? "Stoop" : ""),
-      icon: slot ? iconFor(slot.server.url, slot.server.iconFileId) : null,
-      dot: [...this.slots.values()].some((s) => s !== slot && s.badge > 0),
+      plates: chromePlates(
+        this.servers,
+        this.slots,
+        this.front,
+        this.calls.holder(),
+        iconFor,
+      ),
       color: palette.canvas,
       symbol: palette.text,
       accent: palette.accent,
@@ -773,8 +760,6 @@ export class MainWindow {
     this.win.setBackgroundColor(palette.canvas);
     this.chrome.webContents.send(IPC.chromeState, state);
     this.page.webContents.send(IPC.theme, palette);
-    this.switcher.theme(palette);
-    this.refreshSwitcher();
     this.voicePanel.theme(palette);
     // The popover follows the call: repainted as it changes, gone with it.
     if (state.voice) this.voicePanel.update(state.voice);
@@ -871,22 +856,13 @@ export class MainWindow {
     this.showPage();
   }
 
-  // ---- the switcher ----
-
-  toggleSwitcher() {
-    if (this.switcher.open) this.switcher.hide();
-    else {
-      this.voicePanel.hide(false);
-      this.switcher.show(this.switcherView());
-      this.refreshIdentities();
-    }
-  }
+  // ---- names and icons ----
 
   // Asks every server that is up what it calls itself now, and repaints
-  // whatever moved: the panel in place, the strip, the menu and the tray.
-  // An admin who renames the server or changes its icon would otherwise
-  // see the old ones until the window next came
-  // back to the front after a while. Only the instance status is asked,
+  // whatever moved: the strip, the menu and the tray. Asked each time the
+  // window comes to the front, so an admin who renames the server or
+  // changes its icon sees it on coming back, not at the next full check
+  // minutes later. Only the instance status is asked,
   // never the version: a server that does not answer here keeps its page
   // and its name, and the regular checks decide whether it is down.
   private refreshIdentities() {
@@ -918,45 +894,7 @@ export class MainWindow {
     this.pushChrome();
   }
 
-  closeSwitcher() {
-    this.switcher.hide();
-  }
-
-  private switcherView(): SwitcherView {
-    return {
-      rows: this.serverRows(),
-      // Under the strip button, which sits past the traffic lights on
-      // macOS and at the left edge everywhere else.
-      left: process.platform === "darwin" ? 84 : 12,
-    };
-  }
-
-  private serverRows(): ServerRow[] {
-    const mac = process.platform === "darwin";
-    return this.servers.map((server, i) => {
-      const slot = this.slots.get(server.id);
-      const state = slot?.gated
-        ? ((slot.gate?.kind ?? "unreachable") as ServerRow["state"])
-        : "ok";
-      return {
-        id: server.id,
-        name: server.name,
-        icon: iconFor(server.url, server.iconFileId),
-        host: hostOf(server.url),
-        badge: slot?.badge ?? 0,
-        state,
-        current: server.id === this.front,
-        accelerator: serverHint(i, mac),
-      };
-    });
-  }
-
-  // A list that changed under an open panel: repaint it where it stands.
-  private refreshSwitcher() {
-    if (this.switcher.open) this.switcher.update(this.switcherView());
-  }
-
-  // Where the keyboard goes when the panel closes: whatever is showing.
+  // Where the keyboard goes when a panel closes: whatever is showing.
   // Without this the composer keeps its caret nowhere and the next
   // keystroke is lost.
   private refocus() {
@@ -1028,6 +966,15 @@ export class MainWindow {
     this.tray.refresh();
   }
 
+  // Not shown for the front server, nor counted in the dock or the tray:
+  // only the strip marks it.
+  setUnread(webContentsId: number, unread: boolean) {
+    const slot = this.serverFor(webContentsId);
+    if (!slot || slot.unread === unread) return;
+    slot.unread = unread;
+    this.pushChrome();
+  }
+
   // ---- the live indicator ----
 
   setVoice(webContentsId: number, raw: unknown) {
@@ -1062,7 +1009,6 @@ export class MainWindow {
     }
     const voice = this.calls.chrome();
     if (!voice) return;
-    this.switcher.hide(false);
     this.voicePanel.show(voice);
   }
 
@@ -1123,14 +1069,5 @@ export class MainWindow {
       },
     });
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-  }
-}
-
-// The address as someone would check it, without the scheme.
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
   }
 }

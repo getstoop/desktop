@@ -4,7 +4,7 @@
 
 import type { ThemePreference } from "./themes";
 
-export const BRIDGE = 8;
+export const BRIDGE = 9;
 
 export type ShortcutName = "pushToTalk";
 
@@ -49,6 +49,10 @@ export interface StoopBridge {
   // answered: the page asks after getDisplayMedia resolves and tunes the
   // share to it. "detail" where no picker was shown.
   screenShareMode(): Promise<ShareMode>;
+  // Bridge 9. Whether the server has unread messages anywhere the person
+  // follows, alerting or not: unmuted spaces with unread, and open DMs.
+  // The strip marks a server that has some but no alerts with a dot.
+  setUnread(unread: boolean): void;
 }
 
 // What a screen share is tuned for, chosen in the picker. Detail is text
@@ -135,6 +139,7 @@ export interface ShellTheme {
 // preload/shell.ts repeats its names as literals; see the note there.
 export const IPC = {
   setBadge: "stoop:set-badge",
+  setUnread: "stoop:set-unread",
   shortcut: "stoop:shortcut",
   stoopTheme: "stoop:theme",
   stoopDnd: "stoop:dnd",
@@ -161,10 +166,7 @@ export const IPC = {
   pickerChoice: "shell:picker-choice",
   getTheme: "shell:get-theme",
   theme: "shell:theme",
-  openSwitcher: "shell:open-switcher",
-  switcherRows: "shell:switcher-rows",
   chooseServer: "shell:choose-server",
-  closeSwitcher: "shell:close-switcher",
   setVoice: "stoop:set-voice",
   voiceAction: "stoop:voice-action",
   voiceClick: "shell:voice-click",
@@ -219,27 +221,6 @@ export interface Palette {
   scheme: "dark" | "light";
 }
 
-// One server as the switcher panel draws it. Everything here is already
-// known to main; nothing is asked of the server.
-export interface ServerRow {
-  id: string;
-  name: string;
-  // The server's icon as a data URL, or empty for its initial.
-  icon: string;
-  host: string;
-  badge: number;
-  state: "ok" | "unreachable" | "too-old" | "not-stoop";
-  current: boolean;
-  accelerator: string;
-}
-
-// What the switcher panel is given when it opens: the rows, and where to
-// sit under the strip button.
-export interface SwitcherView {
-  rows: ServerRow[];
-  left: number;
-}
-
 // One thing the screen picker can offer.
 export interface PickerSource {
   id: string;
@@ -289,14 +270,31 @@ export interface SettingsView {
   }[];
 }
 
+// One server as the strip draws it: a plate with its tile, its name and
+// one thing about it. Everything here is already known to main; nothing
+// is asked of the server.
+export interface ChromePlate {
+  id: string;
+  name: string;
+  // The server's icon as a data URL, or empty for its initial.
+  icon: string;
+  // The page's alert count (setBadge). The front server's page shows its
+  // own, so the strip does not.
+  badge: number;
+  // Unread messages that are not alerts (setUnread, bridge 9); false from
+  // an older page.
+  unread: boolean;
+  // Why the server cannot be shown, or "ok".
+  state: "ok" | "unreachable" | "too-old" | "not-stoop";
+  front: boolean;
+  // This server's page holds the call.
+  inCall: boolean;
+}
+
 // What the title strip shows: pushed from main whenever it changes.
 export interface ChromeState {
-  name: string;
-  // The front server's icon as a data URL, empty for its initial, or
-  // null when no server is in front and the button has no tile.
-  icon: string | null;
-  // Another server has unread activity.
-  dot: boolean;
+  // Every server, in the saved order.
+  plates: ChromePlate[];
   // The theme's canvas, text that reads on it, and the accent a state is
   // painted in — the strip has to tell "App settings is open" apart from
   // "the pointer is here", and grey cannot do both.
@@ -313,7 +311,7 @@ export interface ChromeState {
   // App settings is the page in front, so the strip's gear is lit and
   // clicking it goes back rather than opening what is already open.
   settings: boolean;
-  // Voice held by any server, drawn centred in the strip; null outside
+  // Voice held by any server, drawn at the strip's right; null outside
   // voice. ok and danger are the theme's, for its colours.
   voice: ChromeVoice | null;
   ok: string;

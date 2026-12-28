@@ -33,6 +33,9 @@ const stoop: StoopBridge = {
   setBadge(count) {
     ipcRenderer.send(IPC.setBadge, Math.max(0, Math.floor(count)));
   },
+  setUnread(unread) {
+    ipcRenderer.send(IPC.setUnread, unread === true);
+  },
   onShortcut(name: ShortcutName, handler) {
     const listener = (_: unknown, got: ShortcutName, down: boolean) => {
       if (got === name) handler(down);

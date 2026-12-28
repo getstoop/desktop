@@ -24,9 +24,3 @@ export const ACCELERATORS = {
 export function serverAccelerator(index: number): string | undefined {
   return index < 9 ? `CmdOrCtrl+${index + 1}` : undefined;
 }
-
-// The same key as the switcher prints it.
-export function serverHint(index: number, mac: boolean): string {
-  if (index >= 9) return "";
-  return mac ? `⌘${index + 1}` : `Ctrl+${index + 1}`;
-}

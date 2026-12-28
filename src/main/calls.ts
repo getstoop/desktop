@@ -95,6 +95,11 @@ export class Calls {
     return latest;
   }
 
+  // The server whose page holds the call, for the strip's plates.
+  holder(): string | undefined {
+    return this.slot()?.server.id;
+  }
+
   // The call's last report; null outside voice.
   report(): VoiceReport | null {
     return this.slot()?.voice ?? null;
