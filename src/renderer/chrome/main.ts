@@ -12,7 +12,7 @@ import {
 } from "./plates";
 
 const plates = document.getElementById("plates") as HTMLDivElement;
-const title = document.getElementById("title") as HTMLSpanElement;
+const title = document.getElementById("title") as HTMLButtonElement;
 const titleTile = document.getElementById("title-tile") as HTMLSpanElement;
 const titleName = document.getElementById("title-name") as HTMLSpanElement;
 const add = document.getElementById("add") as HTMLButtonElement;
@@ -34,6 +34,11 @@ voiceStop.addEventListener("click", () =>
 );
 
 add.addEventListener("click", () => window.shell.showPage("add"));
+// The one server's title is its plate: clicking it brings the server
+// forward, out of App settings or the add page.
+title.addEventListener("click", () => {
+  if (title.dataset.id) window.shell.chooseServer(title.dataset.id);
+});
 
 // Lit means App settings is already the page in front, and the way out of
 // it is the way back in — the same journey the settings nav's own Back
@@ -128,6 +133,7 @@ function drawPlates(list: ChromePlate[]) {
   const one = list.length === 1 ? list[0] : undefined;
   title.hidden = !one;
   if (one) {
+    title.dataset.id = one.id;
     titleName.textContent = one.name;
     paintOnce(titleTile, one);
   }

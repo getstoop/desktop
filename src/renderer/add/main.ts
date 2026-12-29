@@ -27,7 +27,12 @@ const foundStatus = document.getElementById(
 // An address from a deep link arrives in the query string: filled in,
 // not submitted. The page is otherwise the one a person opens by hand;
 // where the link goes after the add is the main process's to remember.
-const invited = new URLSearchParams(location.search).get("url");
+const params = new URLSearchParams(location.search);
+const invited = params.get("url");
+// There is a server to go back to, so Cancel is always here and leaves
+// the page. Without one it only lets go of the address that was checked.
+const canLeave = params.has("back");
+cancel.hidden = !canLeave;
 if (invited) {
   input.value = invited;
   submit.focus();
@@ -61,7 +66,7 @@ function forget() {
   foundDescription.hidden = true;
   foundHost.textContent = "";
   foundStatus.textContent = "";
-  cancel.hidden = true;
+  cancel.hidden = !canLeave;
   submit.textContent = "Continue";
 }
 
@@ -146,7 +151,10 @@ form.addEventListener("submit", async (event) => {
   // the focus; Enter again should be the yes.
   submit.focus();
 });
-cancel.addEventListener("click", backedOut);
+cancel.addEventListener("click", () => {
+  if (canLeave) window.shell.showPage("back");
+  else backedOut();
+});
 input.addEventListener("input", () => {
   clearError();
   forget();

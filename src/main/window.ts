@@ -305,9 +305,14 @@ export class MainWindow {
     // gate page and the filled-in add page go straight to load — so this
     // is the one place that can know what it holds.
     if (view === this.page) this.pageName = page;
-    const dev = rendererUrl(page, query);
+    // With a server to go back to, the add page offers the way.
+    const search =
+      page === "add" && this.servers.length > 0
+        ? `${query}${query ? "&" : "?"}back=1`
+        : query;
+    const dev = rendererUrl(page, search);
     if (dev) void view.webContents.loadURL(dev);
-    else void view.webContents.loadFile(rendererFile(page), { search: query });
+    else void view.webContents.loadFile(rendererFile(page), { search });
   }
 
   private openSlot(server: Server): Slot {
