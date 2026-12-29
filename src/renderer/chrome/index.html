@@ -142,14 +142,26 @@
         border-radius: 50%;
         background: var(--canvas, #141517);
       }
-      /* One server: its name as the strip's title, no plates. */
+      /* One server: its name as the strip's title, no plates. A button
+         all the same: it is the way back to the server from the app's
+         own pages. */
       #title {
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        height: 24px;
+        padding: 0 8px 0 4px;
+        border: none;
+        border-radius: 6px;
+        background: none;
+        color: inherit;
+        font: inherit;
         font-weight: 600;
+        -webkit-app-region: no-drag;
       }
       #title[hidden] { display: none; }
+      body:not(.pointer-gone) #title:hover { background: rgba(127, 127, 127, 0.12); }
+      #title:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
       /* Everything that belongs at the other end of the strip. One auto
          margin, on the group: two of them would share the free space
          between them and strand the update pill in the middle. */
@@ -325,7 +337,7 @@
   </head>
   <body>
     <div id="plates" role="toolbar" aria-label="Servers" hidden></div>
-    <span id="title" hidden><span id="title-tile" class="plate-tile" aria-hidden="true"></span><span id="title-name"></span></span>
+    <button id="title" type="button" hidden><span id="title-tile" class="plate-tile" aria-hidden="true"></span><span id="title-name"></span></button>
     <button id="add" type="button" aria-label="Add a server" title="Add a server" hidden>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
     </button>
