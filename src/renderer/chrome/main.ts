@@ -8,7 +8,6 @@ import {
   isPriority,
   plateLabel,
   plateStatus,
-  readableOn,
 } from "./plates";
 
 const plates = document.getElementById("plates") as HTMLDivElement;
@@ -75,10 +74,6 @@ window.shell.onChromeState((state) => {
   document.body.style.setProperty("--canvas", state.color);
   document.body.style.setProperty("--accent", state.accent);
   document.body.style.setProperty("--on-accent", state.onAccent);
-  document.body.style.setProperty(
-    "--on-count",
-    readableOn(state.accent, state.color, state.onAccent),
-  );
   drawPlates(state.plates);
   const pill = updatePill(state.update, state.newer);
   update.hidden = pill.hidden;

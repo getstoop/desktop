@@ -6,7 +6,6 @@ import {
   isPriority,
   plateLabel,
   plateStatus,
-  readableOn,
 } from "./plates";
 
 const plate = (over: Partial<ChromePlate> = {}): ChromePlate => ({
@@ -65,20 +64,6 @@ describe("plateLabel", () => {
       "Woodshop, cannot be reached",
     );
     expect(plateLabel(plate({ front: true, badge: 4 }))).toBe("Woodshop");
-  });
-});
-
-describe("readableOn", () => {
-  it("picks the dark canvas over white on Brownstone's accent", () => {
-    expect(readableOn("#e2725b", "#141517", "#ffffff")).toBe("#141517");
-  });
-
-  it("picks white on a dark accent", () => {
-    expect(readableOn("#1f4fa0", "#141517", "#ffffff")).toBe("#ffffff");
-  });
-
-  it("reads three-digit colours", () => {
-    expect(readableOn("#000", "#fff", "#111")).toBe("#fff");
   });
 });
 

@@ -40,29 +40,6 @@ export function plateLabel(plate: ChromePlate): string {
   return parts.join(", ");
 }
 
-// Of two colours, the one that reads better on the background: for the
-// count on the accent, where the theme's onAccent can be too faint.
-export function readableOn(background: string, a: string, b: string): string {
-  const bg = luminance(background);
-  return contrast(bg, luminance(a)) >= contrast(bg, luminance(b)) ? a : b;
-}
-
-const contrast = (x: number, y: number) =>
-  (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-
-// Relative luminance of a #rgb or #rrggbb colour; anything else counts as
-// black, which leaves the choice to the other colour.
-function luminance(hex: string): number {
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return 0;
-  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
-  const [r, g, b] = [0, 2, 4].map((i) => {
-    const c = Number.parseInt(h.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
 // Which plates show their name and which only their tile, given each
 // plate's full width, the tile's width, the gap between plates and the
 // room the row has. Quiet plates give up their names first, from the
